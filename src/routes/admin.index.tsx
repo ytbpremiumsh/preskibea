@@ -78,6 +78,17 @@ function jakartaDateParts(date: Date) {
   return { year: value("year"), month: value("month"), day: value("day") };
 }
 
+const registrationDateTime = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  day: "numeric",
+  month: "numeric",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
 function jakartaDateKey(date: Date) {
   const { year, month, day } = jakartaDateParts(date);
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
@@ -665,7 +676,7 @@ function AdminOverview() {
                         <th className="px-3 py-2">Kategori</th>
                         <th className="px-3 py-2">Sekolah / Kampus</th>
                         <th className="px-3 py-2">Email</th>
-                        <th className="px-3 py-2">Tanggal</th>
+                        <th className="px-3 py-2">Waktu Pendaftaran (WIB)</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -702,8 +713,10 @@ function AdminOverview() {
                             </div>
                           </td>
                           <td className="px-3 py-2 text-muted-foreground">{r.email}</td>
-                          <td className="px-3 py-2 text-muted-foreground">
-                            {new Date(r.created_at).toLocaleDateString("id-ID")}
+                          <td className="whitespace-nowrap px-3 py-2 text-muted-foreground tabular-nums">
+                            <time dateTime={r.created_at}>
+                              {registrationDateTime.format(new Date(r.created_at))}
+                            </time>
                           </td>
                         </tr>
                       ))}
