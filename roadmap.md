@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Safely bold Telegram payment totals and nominal amounts in both payment functions, test locally, and deploy only those functions without live notification tests.
+
 - [ ] Dashboard peserta lebar tanpa tab dan laporan kendala dengan screenshot serta status terhubung admin
 - [ ] Verifikasi error utils dan uji alur tiket serta pembatasan akses
 

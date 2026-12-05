@@ -1,4 +1,5 @@
 import { formatTelegramDailyRevenue } from "../_shared/telegram-daily-revenue.ts";
+import { formatTelegramPaymentMessage } from "../_shared/telegram-payment-format.ts";
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { crypto } from "https://deno.land/std@0.224.0/crypto/mod.ts";
@@ -82,20 +83,14 @@ async function sendTelegramPaymentNotification(
     tanggal: now.toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }),
   };
 
-  let message = config.template || "Pembayaran Masuk: {nama} - {nominal}";
-  if (!message.includes("{total_pendapatan_harian}")) {
-    message += "\n\nTotal Pendapatan Hari Ini: {total_pendapatan_harian}";
-  }
-  for (const [key, value] of Object.entries(variables)) {
-    message = message.replace(new RegExp(`\\{${key}\\}`, "g"), value);
-  }
+  const message = formatTelegramPaymentMessage(config.template || "", variables);
 
   const response = await fetch(
     `https://api.telegram.org/bot${config.bot_token}/sendMessage`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: config.chat_id, text: message }),
+      body: JSON.stringify({ chat_id: config.chat_id, ...message }),
     },
   );
   const responseBody = await response.text();

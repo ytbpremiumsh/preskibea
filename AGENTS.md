@@ -1,5 +1,7 @@
 # Project Architecture Rules
 
+- Payment Telegram formatting uses a shared pure HTML formatter that escapes template text and values and only emits allowlisted bold constructs; this keeps webhook and polling output consistent without trusting user markup.
+
 - Registration confirmation email is triggered only by the registration function after persistence; this prevents duplicate sends and keeps delivery failures separate from registration success.
 - All managed email paths use `notify.mailing.prestasikita.com` as the sender domain because it is the delegated, verified sending subdomain.
 - Participant notifications require service-role authentication and a deterministic event idempotency key; admin sessions can only send explicit tests, preventing public sends and duplicate payment confirmations.
