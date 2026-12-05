@@ -31,6 +31,7 @@ export type Database = {
           wa_auto_reply: boolean
           wa_webhook_token: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           enabled?: boolean
@@ -76,6 +77,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           answer: string
           category?: string | null
@@ -109,6 +111,7 @@ export type Database = {
           updated_at: string
           vendor: string
         }
+        ComputedFields: never
         Insert: {
           api_key?: string | null
           base_url?: string | null
@@ -146,6 +149,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           author?: string | null
           category?: string
@@ -183,7 +187,7 @@ export type Database = {
           doc_type: string
           email: string
           email_key: string | null
-          extra: Json
+          extra: NonNullable<Json>
           file_url: string
           id: string
           kind: Database["public"]["Enums"]["scholarship_kind"]
@@ -191,13 +195,14 @@ export type Database = {
           review_status: Database["public"]["Enums"]["doc_review_status"]
           reviewed_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          doc_key?: string | null
+          doc_key?: never
           doc_type: string
           email: string
-          email_key?: string | null
-          extra?: Json
+          email_key?: never
+          extra?: NonNullable<Json>
           file_url: string
           id?: string
           kind: Database["public"]["Enums"]["scholarship_kind"]
@@ -207,11 +212,11 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          doc_key?: string | null
+          doc_key?: never
           doc_type?: string
           email?: string
-          email_key?: string | null
-          extra?: Json
+          email_key?: never
+          extra?: NonNullable<Json>
           file_url?: string
           id?: string
           kind?: Database["public"]["Enums"]["scholarship_kind"]
@@ -244,6 +249,7 @@ export type Database = {
           updated_at: string
           whatsapp: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -285,6 +291,7 @@ export type Database = {
           status: string
           template_name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error_message?: string | null
@@ -317,6 +324,7 @@ export type Database = {
           transactional_email_ttl_minutes: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           auth_email_ttl_minutes?: number
           batch_size?: number
@@ -345,6 +353,7 @@ export type Database = {
           token: string
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -372,6 +381,7 @@ export type Database = {
           registration_id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string | null
@@ -408,6 +418,7 @@ export type Database = {
           key: string
           window_start: string
         }
+        ComputedFields: never
         Insert: {
           attempts: number
           key: string
@@ -429,6 +440,7 @@ export type Database = {
           report_id: string
           sender: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -466,6 +478,7 @@ export type Database = {
           status: string
           subject: string
         }
+        ComputedFields: never
         Insert: {
           admin_reply?: string | null
           created_at?: string
@@ -508,7 +521,7 @@ export type Database = {
           dependents: number | null
           education_level: string
           email: string
-          extra: Json
+          extra: NonNullable<Json>
           fast_track: boolean | null
           full_name: string
           gender: string
@@ -529,6 +542,7 @@ export type Database = {
           updated_at: string
           whatsapp: string
         }
+        ComputedFields: never
         Insert: {
           additional_docs_url?: string | null
           address: string
@@ -540,7 +554,7 @@ export type Database = {
           dependents?: number | null
           education_level: string
           email: string
-          extra?: Json
+          extra?: NonNullable<Json>
           fast_track?: boolean | null
           full_name: string
           gender: string
@@ -572,7 +586,7 @@ export type Database = {
           dependents?: number | null
           education_level?: string
           email?: string
-          extra?: Json
+          extra?: NonNullable<Json>
           fast_track?: boolean | null
           full_name?: string
           gender?: string
@@ -599,17 +613,18 @@ export type Database = {
         Row: {
           key: string
           updated_at: string
-          value: Json
+          value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           key: string
           updated_at?: string
-          value: Json
+          value: NonNullable<Json>
         }
         Update: {
           key?: string
           updated_at?: string
-          value?: Json
+          value?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -621,6 +636,7 @@ export type Database = {
           metadata: Json | null
           reason: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -651,6 +667,7 @@ export type Database = {
           triggered_by: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           branch?: string
           commit_hash?: string | null
@@ -686,6 +703,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -713,6 +731,7 @@ export type Database = {
           raw: Json | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           ai_used?: boolean
           contact_name?: string | null
