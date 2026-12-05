@@ -1,3 +1,4 @@
+import { formatTelegramDailyRevenue } from "../_shared/telegram-daily-revenue.ts";
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { crypto } from "https://deno.land/std@0.224.0/crypto/mod.ts";
@@ -61,7 +62,10 @@ async function sendTelegramPaymentNotification(
   }
   if (!config.bot_token || !config.chat_id) throw new Error("Konfigurasi Telegram belum lengkap");
 
+  const now = new Date();
+  const dailyRevenue = await formatTelegramDailyRevenue(supabaseAdmin, now);
   const variables: Record<string, string> = {
+    total_pendapatan_harian: dailyRevenue,
     nama: registration.full_name || "-",
     email: registration.email || "-",
     whatsapp: registration.whatsapp || "-",
@@ -72,9 +76,12 @@ async function sendTelegramPaymentNotification(
       maximumFractionDigits: 0,
     }).format(amount),
     provider: provider.toUpperCase(),
-    tanggal: new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }),
+    tanggal: now.toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }),
   };
   let message = config.template || "Pembayaran Masuk: {nama} - {nominal}";
+  if (!message.includes("{total_pendapatan_harian}")) {
+    message += "\n\nTotal Pendapatan Hari Ini: {total_pendapatan_harian}";
+  }
   for (const [key, value] of Object.entries(variables)) {
     message = message.replace(new RegExp(`\\{${key}\\}`, "g"), value);
   }
@@ -252,40 +259,24 @@ serve(async (req) => {
             updates.candidate_status = "approved";
           }
 
-          await supabaseAdmin
+          const { data: paidRegistration, error: updateError } = await supabaseAdmin
             .from("registrations")
             .update(updates)
-            .eq("id", reg.id);
-         
-         console.log(`Registration ${reg.token} marked as paid.`);
-
-          // Atomic claim: hanya satu proses yang boleh mengirim notifikasi Telegram
-          const { data: claimed } = await supabaseAdmin
-            .from("registrations")
-            .update({ extra: { ...((reg.extra as Record<string, unknown>) || {}), telegram_notified: true } })
             .eq("id", reg.id)
-            .or("extra->>telegram_notified.is.null,extra->>telegram_notified.neq.true")
+            .eq("payment_status", "pending")
             .select("id")
             .maybeSingle();
-
-          if (claimed) {
-            try {
-              await sendTelegramPaymentNotification(reg, Number(paymentAmount) || 0, provider);
-            } catch (telErr) {
-              console.error("Telegram notification failed:", telErr.message);
-              // lepas klaim agar bisa dicoba lagi nanti
-              await supabaseAdmin
-                .from("registrations")
-                .update({ extra: { ...((reg.extra as Record<string, unknown>) || {}), telegram_notified: false } })
-                .eq("id", reg.id);
-            }
-          } else {
-            console.log(`Telegram notification skipped (already sent) for ${reg.token}`);
+          if (updateError) throw updateError;
+          if (!paidRegistration) {
+            return new Response(JSON.stringify({ received: true, provider }), {
+              headers: { ...cors, "Content-Type": "application/json" },
+            });
           }
 
+         console.log(`Registration ${reg.token} marked as paid.`);
 
          try {
-           await supabaseAdmin.from("payments").insert({
+           const { error: paymentError } = await supabaseAdmin.from("payments").insert({
              registration_id: reg.id,
              amount: Number(paymentAmount) || 0,
              // Semua status sukses provider disimpan konsisten agar laporan
@@ -294,6 +285,32 @@ serve(async (req) => {
              external_id: externalId,
              provider: provider,
            });
+           if (paymentError) throw paymentError;
+
+            // Atomic claim: hanya satu proses yang boleh mengirim notifikasi Telegram
+            const { data: claimed } = await supabaseAdmin
+              .from("registrations")
+              .update({ extra: { ...((reg.extra as Record<string, unknown>) || {}), telegram_notified: true } })
+              .eq("id", reg.id)
+              .or("extra->>telegram_notified.is.null,extra->>telegram_notified.neq.true")
+              .select("id")
+              .maybeSingle();
+
+            if (claimed) {
+              try {
+                await sendTelegramPaymentNotification(reg, Number(paymentAmount) || 0, provider);
+              } catch (telErr) {
+                console.error("Telegram notification failed:", telErr.message);
+                // lepas klaim agar bisa dicoba lagi nanti
+                await supabaseAdmin
+                  .from("registrations")
+                  .update({ extra: { ...((reg.extra as Record<string, unknown>) || {}), telegram_notified: false } })
+                  .eq("id", reg.id);
+              }
+            } else {
+              console.log(`Telegram notification skipped (already sent) for ${reg.token}`);
+            }
+
            const { error: pushError } = await supabaseAdmin.functions.invoke(
              "send-admin-payment-push",
              {

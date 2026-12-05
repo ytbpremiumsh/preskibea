@@ -132,11 +132,15 @@ function AdminIntegrasi() {
 
     setTestingTelegram(true);
     try {
-      const message = telegramConfig.template
+      const template = telegramConfig.template.includes("{total_pendapatan_harian}")
+        ? telegramConfig.template
+        : telegramConfig.template + "\n\nTotal Pendapatan Hari Ini: {total_pendapatan_harian}";
+      const message = template
         .replace(/{nama}/g, "Admin Test")
         .replace(/{email}/g, "admin@test.com")
         .replace(/{whatsapp}/g, "081234567890")
         .replace(/{nominal}/g, "Rp 0")
+        .replace(/{total_pendapatan_harian}/g, "Rp 0")
         .replace(/{token}/g, "PK-TEST-123")
         .replace(/{provider}/g, "Test System")
         .replace(/{tanggal}/g, new Date().toLocaleString('id-ID'));
@@ -588,7 +592,7 @@ function AdminIntegrasi() {
                             />
                             <div className="p-2 bg-muted rounded text-[10px] space-y-1">
                               <p className="font-bold">Variabel tersedia:</p>
-                              <p>{"{nama}, {email}, {token}, {nominal}, {provider}, {tanggal}"}</p>
+                              <p>{"{nama}, {email}, {token}, {nominal}, {provider}, {tanggal}, {total_pendapatan_harian}"}</p>
                             </div>
                           </div>
 

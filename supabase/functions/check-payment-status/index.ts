@@ -1,3 +1,4 @@
+import { formatTelegramDailyRevenue } from "../_shared/telegram-daily-revenue.ts";
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { crypto } from "https://deno.land/std@0.224.0/crypto/mod.ts";
@@ -64,7 +65,10 @@ async function sendTelegramPaymentNotification(
     throw new Error("Konfigurasi Telegram belum lengkap");
   }
 
+  const now = new Date();
+  const dailyRevenue = await formatTelegramDailyRevenue(supabaseAdmin, now);
   const variables: Record<string, string> = {
+    total_pendapatan_harian: dailyRevenue,
     nama: registration.full_name || "-",
     email: registration.email || "-",
     whatsapp: registration.whatsapp || "-",
@@ -75,10 +79,13 @@ async function sendTelegramPaymentNotification(
       maximumFractionDigits: 0,
     }).format(amount),
     provider: "DOKU",
-    tanggal: new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }),
+    tanggal: now.toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }),
   };
 
   let message = config.template || "Pembayaran Masuk: {nama} - {nominal}";
+  if (!message.includes("{total_pendapatan_harian}")) {
+    message += "\n\nTotal Pendapatan Hari Ini: {total_pendapatan_harian}";
+  }
   for (const [key, value] of Object.entries(variables)) {
     message = message.replace(new RegExp(`\\{${key}\\}`, "g"), value);
   }
@@ -202,13 +209,14 @@ serve(async (req) => {
 
     if (firstTransition) {
       try {
-        await supabaseAdmin.from("payments").insert({
+        const { error: paymentError } = await supabaseAdmin.from("payments").insert({
           registration_id: reg.id,
           amount: Number(body?.order?.amount) || 0,
           status: "paid",
           external_id: token,
           provider: "doku",
         });
+        if (paymentError) throw paymentError;
         const { error: pushError } = await supabaseAdmin.functions.invoke(
           "send-admin-payment-push",
           {
@@ -232,6 +240,16 @@ serve(async (req) => {
     }
 
     if (!alreadyNotified) {
+      const { data: recordedPayment, error: recordedPaymentError } = await supabaseAdmin
+        .from("payments")
+        .select("id")
+        .eq("registration_id", reg.id)
+        .eq("status", "paid")
+        .limit(1)
+        .maybeSingle();
+      if (recordedPaymentError) throw recordedPaymentError;
+      if (!recordedPayment) return json({ status: "paid" });
+
       // Atomic claim: cegah notifikasi Telegram ganda (webhook vs polling)
       const { data: claimed } = await supabaseAdmin
         .from("registrations")
