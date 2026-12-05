@@ -12,13 +12,13 @@ export function formatTelegramPaymentMessage(template: string, variables: Record
     const key = part.startsWith("{") ? part.slice(1, -1) : "";
     return escapeHtml(Object.prototype.hasOwnProperty.call(variables, key) ? variables[key] : part);
   }).join("");
-  const bold = /<b>([^<>\r\n]*Total Pendapatan Hari Ini: \{total_pendapatan_harian\}[^<>\r\n]*)<\/b>|Total Pendapatan Hari Ini: \{total_pendapatan_harian\}|\*\{nominal\}\*/g;
+  const bold = /<b>([^<>\r\n]*Total Pendapatan Hari Ini: \{total_pendapatan_harian\}[^<>\r\n]*)<\/b>|Total Pendapatan Hari Ini: \{total_pendapatan_harian\}|<b>(\{\w+\})<\/b>|\*\{nominal\}\*/g;
   let text = "";
   let offset = 0;
   for (const match of source.matchAll(bold)) {
     const index = match.index ?? offset;
     text += interpolate(source.slice(offset, index));
-    const content = match[1] ?? (match[0] === "*{nominal}*" ? "{nominal}" : match[0]);
+    const content = match[1] ?? match[2] ?? (match[0] === "*{nominal}*" ? "{nominal}" : match[0]);
     text += `<b>${interpolate(content)}</b>`;
     offset = index + match[0].length;
   }
