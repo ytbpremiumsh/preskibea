@@ -16,13 +16,6 @@ import {
   X,
 } from "lucide-react";
 
-type PayRow = {
-  id: string;
-  amount: number | string | null;
-  created_at: string | null;
-  registration_id: string | null;
-};
-
 type Tier = "standard" | "premium";
 
 type DayRow = {
@@ -44,13 +37,15 @@ const rupiah = (n: number) =>
 
 const JAKARTA_TIME_ZONE = "Asia/Jakarta";
 
+const jakartaDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: JAKARTA_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 const jakartaKey = (date: Date) => {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: JAKARTA_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
+  const parts = jakartaDateFormatter.formatToParts(date);
   const value = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value || "";
   return `${value("year")}-${value("month")}-${value("day")}`;
@@ -130,80 +125,105 @@ export function RevenuePanel() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [rows, setRows] = useState<{ created_at: string; amount: number; tier: Tier }[]>([]);
+  const [firstPaymentKey, setFirstPaymentKey] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const requestRef = useRef(0);
+  const activeRequest = useRef<number | null>(null);
 
   const loadRevenue = useCallback(async (showLoading = false) => {
+    if (!showLoading && activeRequest.current !== null) return;
     const requestId = ++requestRef.current;
+    activeRequest.current = requestId;
     if (showLoading) setLoading(true);
     setError(null);
-    // Ambil seluruh riwayat dengan pagination. Sebelumnya query dibatasi 365 hari
-    // dan 5.000 baris sehingga pembayaran lama terlihat seperti hilang.
-    const list: PayRow[] = [];
+
+    const today = jakartaKey(new Date());
+    const yesterday = addDays(today, -1);
+    const hasCustomDates = Boolean(dateFrom || dateTo);
+    const start = hasCustomDates
+      ? dateFrom
+      : range === "all"
+        ? ""
+        : range === "yesterday"
+          ? yesterday
+          : addDays(today, -(range - 1));
+    const end = hasCustomDates && dateTo ? dateTo : today;
+    const midnight = (key: string) => new Date(`${key}T00:00:00+07:00`).toISOString();
+    const isCurrent = () => mountedRef.current && requestId === requestRef.current;
+    const mapped: typeof rows = [];
     const pageSize = 1000;
-    let from = 0;
-    while (true) {
-      const { data, error: paymentsError } = await supabase
+    try {
+      const firstPayment = supabase
         .from("payments")
-        .select("id,amount,created_at,registration_id")
+        .select("created_at")
         .eq("status", "paid")
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: false })
-        .range(from, from + pageSize - 1);
+        .not("created_at", "is", null)
+        .order("created_at")
+        .limit(1)
+        .maybeSingle();
+      const loadPage = (offset: number) => {
+        const query = supabase
+          .from("payments")
+          .select("amount,created_at,registrations(tier:extra->>fast_track_type)")
+          .eq("status", "paid")
+          .not("created_at", "is", null)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(offset, offset + pageSize - 1);
 
-      if (paymentsError) {
-        if (mountedRef.current && requestId === requestRef.current) {
-          setError(`Data pendapatan gagal dimuat: ${paymentsError.message}`);
-          setLoading(false);
+        // Ringkasan hari ini dan kemarin tetap dimuat saat filter tanggal berubah.
+        const endExclusive = midnight(addDays(end, 1));
+        const summaryStart = midnight(yesterday);
+        const summaryEnd = midnight(addDays(today, 1));
+        if (start && start > end) {
+          return query.gte("created_at", summaryStart).lt("created_at", summaryEnd);
         }
-        return;
-      }
-
-      const page = (data || []) as PayRow[];
-      list.push(...page);
-      if (page.length < pageSize) break;
-      from += pageSize;
-    }
-    const ids = Array.from(
-      new Set(list.map((payment) => payment.registration_id).filter(Boolean)),
-    ) as string[];
-
-    const tierById = new Map<string, Tier>();
-    for (let i = 0; i < ids.length; i += 300) {
-      const chunk = ids.slice(i, i + 300);
-      const { data: regs, error: registrationsError } = await supabase
-        .from("registrations")
-        .select("id,extra")
-        .in("id", chunk);
-      if (registrationsError) {
-        if (mountedRef.current && requestId === requestRef.current) {
-          setError(`Kategori peserta gagal dimuat: ${registrationsError.message}`);
-          setLoading(false);
+        if (end < yesterday || start > addDays(today, 1)) {
+          const startFilter = start ? `created_at.gte.${midnight(start)},` : "";
+          return query.or(
+            `and(${startFilter}created_at.lt.${endExclusive}),and(created_at.gte.${summaryStart},created_at.lt.${summaryEnd})`,
+          );
         }
-        return;
+        if (start) query.gte("created_at", midnight(start < yesterday ? start : yesterday));
+        return query.lt("created_at", endExclusive > summaryEnd ? endExclusive : summaryEnd);
+      };
+
+      const [oldest, firstPage] = await Promise.all([firstPayment, loadPage(0)]);
+      if (oldest.error) throw oldest.error;
+      let page = firstPage;
+      let offset = 0;
+      while (isCurrent()) {
+        if (page.error) throw page.error;
+        for (const payment of page.data) {
+          if (!payment.created_at) continue;
+          mapped.push({
+            created_at: payment.created_at,
+            amount: Number(payment.amount) || 0,
+            tier: payment.registrations?.tier === "premium" ? "premium" : "standard",
+          });
+        }
+        if (page.data.length < pageSize) break;
+        offset += pageSize;
+        page = await loadPage(offset);
       }
-      (regs || []).forEach((r: any) => {
-        tierById.set(
-          r.id,
-          (r.extra?.fast_track_type === "premium" ? "premium" : "standard") as Tier,
-        );
-      });
+      if (!isCurrent()) return;
+      setRows(mapped);
+      setFirstPaymentKey(
+        oldest.data?.created_at ? jakartaKey(new Date(oldest.data.created_at)) : null,
+      );
+    } catch (cause) {
+      if (isCurrent()) {
+        const message = cause && typeof cause === "object" && "message" in cause
+          ? String(cause.message)
+          : String(cause);
+        if (showLoading) setRows([]);
+        setError(`Data pendapatan gagal dimuat: ${message}`);
+      }
+    } finally {
+      if (activeRequest.current === requestId) activeRequest.current = null;
+      if (isCurrent()) setLoading(false);
     }
-
-    const mapped = list
-      .filter((p) => !!p.created_at)
-      .map((p) => ({
-        // Samakan sumber dan tanggal dengan tab Peserta Valid.
-        created_at: p.created_at as string,
-        amount: Number(p.amount) || 0,
-        tier:
-          (p.registration_id ? tierById.get(p.registration_id) : undefined) ?? ("standard" as Tier),
-      }));
-
-    if (!mountedRef.current || requestId !== requestRef.current) return;
-    setRows(mapped);
-    setLoading(false);
-  }, []);
+  }, [dateFrom, dateTo, range]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -238,6 +258,7 @@ export function RevenuePanel() {
 
     return () => {
       mountedRef.current = false;
+      requestRef.current++;
       if (refreshTimer) clearTimeout(refreshTimer);
       window.clearInterval(pollingTimer);
       window.removeEventListener("focus", refreshWhenActive);
@@ -257,28 +278,15 @@ export function RevenuePanel() {
     let startKey: string;
     let endKey = todayKey;
     if (customRangeActive) {
-      startKey = dateFrom || (rows.length
-        ? rows.reduce((earliest, row) => {
-            const key = jakartaKey(new Date(row.created_at));
-            return key < earliest ? key : earliest;
-          }, jakartaKey(new Date(rows[0].created_at)))
-        : todayKey);
+      startKey = dateFrom || firstPaymentKey || todayKey;
       endKey = dateTo || todayKey;
     } else if (range === "yesterday") {
       startKey = addDays(todayKey, -1);
       endKey = startKey;
     } else if (range !== "all") {
       startKey = addDays(todayKey, -(range - 1));
-    } else if (rows.length) {
-      startKey = rows.reduce(
-        (earliest, row) => {
-          const key = jakartaKey(new Date(row.created_at));
-          return key < earliest ? key : earliest;
-        },
-        jakartaKey(new Date(rows[0].created_at)),
-      );
     } else {
-      startKey = todayKey;
+      startKey = firstPaymentKey || todayKey;
     }
 
     const span = Math.max(1, dayDistance(startKey, endKey) + 1);
@@ -308,7 +316,7 @@ export function RevenuePanel() {
       }
     }
     return out;
-  }, [rows, range, dateFrom, dateTo, customRangeActive, invalidCustomRange, todayKey]);
+  }, [rows, range, dateFrom, dateTo, customRangeActive, invalidCustomRange, todayKey, firstPaymentKey]);
 
   const totalsForDay = useCallback(
     (key: string): DayRow => {
@@ -364,13 +372,6 @@ export function RevenuePanel() {
       : range === "yesterday"
         ? "Kemarin"
       : `${range} Hari`;
-  const firstPaymentKey = rows.length
-    ? rows.reduce((earliest, row) => {
-        const key = jakartaKey(new Date(row.created_at));
-        return key < earliest ? key : earliest;
-      }, jakartaKey(new Date(rows[0].created_at)))
-    : null;
-
   if (loading) {
     return (
       <div className="flex h-48 items-center justify-center">
