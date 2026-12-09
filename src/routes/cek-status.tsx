@@ -1,5 +1,6 @@
+import { FastTrackCheckoutButton } from "@/components/FastTrackCheckoutButton";
 import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { KeyRound, Loader2, AlertCircle, FileText, ArrowRight, Zap, PenLine, Award, Download } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -149,12 +150,20 @@ function CekStatusPage() {
 }
 
 
-export function StatusResult({ data }: { data: StatusData }) {
+export function StatusResult({ data, onPaymentConfirmed }: {
+  data: StatusData;
+  onPaymentConfirmed?: (token: string) => void;
+}) {
+  const [confirmedToken, setConfirmedToken] = useState<string>();
+  const confirmPayment = useCallback(() => {
+    setConfirmedToken(data.token);
+    onPaymentConfirmed?.(data.token);
+  }, [data.token, onPaymentConfirmed]);
   const jenis = data.kind === "prestasi" ? "Beasiswa Prestasi" : data.kind === "ekonomi" ? "Beasiswa Ekonomi" : data.kind === "yatim" ? "Beasiswa Yatim" : "Beasiswa Umum";
   const berkasTo = data.kind === "prestasi" ? "/berkas/prestasi/upload" : data.kind === "ekonomi" ? "/berkas/ekonomi/upload" : data.kind === "yatim" ? "/berkas/yatim/upload" : "/berkas/umum/upload";
   const hasDocs = data.docs.total > 0;
   const isFast = !!data.fast_track;
-  const fastPaid = isFast && data.payment_status === "paid";
+  const fastPaid = isFast && (data.payment_status === "paid" || confirmedToken === data.token);
   const fastUnpaid = isFast && !fastPaid;
   // Tipe jalur (label) — tetap tampil walau pembayaran belum lunas
   const premiumTier = isFast && (data.extra as any)?.fast_track_type === "premium";
@@ -346,13 +355,12 @@ export function StatusResult({ data }: { data: StatusData }) {
           }
           action={
             fastUnpaid ? (
-              <Link
-                to="/esai"
-                search={{ token: data.token }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-destructive px-3.5 py-2 text-[11px] font-bold text-white shadow-soft transition hover:opacity-90"
-              >
-                Selesaikan Pembayaran <ArrowRight size={12} />
-              </Link>
+              <FastTrackCheckoutButton
+                key={data.token}
+                token={data.token}
+                onPaid={confirmPayment}
+                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-destructive px-3.5 py-2 text-[11px] font-bold text-white shadow-soft transition hover:opacity-90 disabled:opacity-60"
+              />
             ) : null
           }
         />

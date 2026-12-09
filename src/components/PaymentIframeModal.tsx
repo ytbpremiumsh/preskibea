@@ -12,17 +12,21 @@ type Props = {
   title?: string;
   /** Buat link pembayaran baru otomatis saat modal dibuka (menghindari link expired). */
   renewOnOpen?: boolean;
+  embedded?: boolean;
+  allowRenew?: boolean;
 };
 
 /**
  * Overlay pembayaran (iframe). Melakukan polling status pembayaran dan
  * otomatis menutup + memanggil onSuccess ketika pembayaran valid.
  */
-export function PaymentIframeModal({ open, token, paymentUrl, onClose, onSuccess, title, renewOnOpen }: Props) {
+export function PaymentIframeModal({ open, token, paymentUrl, onClose, onSuccess, title, renewOnOpen, embedded, allowRenew }: Props) {
   const [paid, setPaid] = useState(false);
   const [url, setUrl] = useState(paymentUrl);
   const [renewing, setRenewing] = useState(false);
   const [frameKey, setFrameKey] = useState(0);
+  const iframe = useRef<HTMLIFrameElement>(null);
+  const completionTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const renewedFor = useRef<string | null>(null);
 
   useEffect(() => {
@@ -40,14 +44,18 @@ export function PaymentIframeModal({ open, token, paymentUrl, onClose, onSuccess
       if (error || res?.error || !res?.payment_url) {
         if (res?.status === "paid") {
           setPaid(true);
-          setTimeout(() => onSuccess(), 1000);
+          clearTimeout(completionTimer.current);
+          completionTimer.current = setTimeout(onSuccess, 1000);
           return;
         }
         toast.error(res?.error || "Gagal membuat link pembayaran baru. Coba lagi.");
         return;
       }
+      if (new URL(res.payment_url).protocol !== "https:") throw new Error("URL pembayaran tidak valid");
       setUrl(res.payment_url);
       setFrameKey((k) => k + 1);
+    } catch {
+      toast.error("Gagal membuat link pembayaran baru. Coba lagi.");
     } finally {
       setRenewing(false);
     }
@@ -63,6 +71,7 @@ export function PaymentIframeModal({ open, token, paymentUrl, onClose, onSuccess
 
   useEffect(() => {
     if (!open) renewedFor.current = null;
+    return () => clearTimeout(completionTimer.current);
   }, [open]);
 
 
@@ -70,33 +79,39 @@ export function PaymentIframeModal({ open, token, paymentUrl, onClose, onSuccess
     if (!open || !token) return;
     let stopped = false;
     let attempts = 0;
+    let checking = false;
 
     const finish = () => {
       if (stopped) return;
       stopped = true;
       setPaid(true);
-      setTimeout(() => onSuccess(), 1200);
+      clearTimeout(completionTimer.current);
+      completionTimer.current = setTimeout(onSuccess, 1200);
     };
 
     const check = async () => {
-      if (stopped) return;
+      if (stopped || checking) return;
+      checking = true;
       attempts += 1;
-      const { data } = await supabase
-        .from("registrations")
-        .select("payment_status")
-        .eq("token", token)
-        .maybeSingle();
-      if (data?.payment_status === "paid") return finish();
+      try {
+        const { data } = await supabase
+          .from("registrations")
+          .select("payment_status")
+          .eq("token", token)
+          .maybeSingle();
+        if (stopped) return;
+        if (data?.payment_status === "paid") return finish();
 
-      if (attempts % 2 === 0) {
-        try {
+        if (attempts % 2 === 0) {
           const { data: res } = await supabase.functions.invoke("check-payment-status", {
             body: { token },
           });
-          if ((res as { status?: string } | null)?.status === "paid") return finish();
-        } catch {
-          /* ignore */
+          if ((res as { status?: string } | null)?.status === "paid") finish();
         }
+      } catch {
+        // A later polling cycle retries transient failures.
+      } finally {
+        checking = false;
       }
     };
 
@@ -104,6 +119,7 @@ export function PaymentIframeModal({ open, token, paymentUrl, onClose, onSuccess
     check();
 
     const onMessage = (ev: MessageEvent) => {
+      if (embedded && ev.source !== iframe.current?.contentWindow) return;
       const raw = typeof ev.data === "string" ? ev.data : JSON.stringify(ev.data ?? "");
       if (/success|settlement|paid/i.test(raw)) check();
     };
@@ -114,13 +130,13 @@ export function PaymentIframeModal({ open, token, paymentUrl, onClose, onSuccess
       clearInterval(interval);
       window.removeEventListener("message", onMessage);
     };
-  }, [open, token, onSuccess]);
+  }, [open, token, onSuccess, embedded]);
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-stretch justify-center bg-foreground/60 backdrop-blur-sm p-0 sm:items-center sm:p-4">
-      <div className="flex h-[100dvh] w-full flex-col overflow-hidden border-foreground bg-background shadow-card sm:h-[96dvh] sm:max-w-2xl sm:rounded-3xl sm:border-2">
+    <div className={embedded ? "flex min-h-0 flex-1" : "fixed inset-0 z-[100] flex items-stretch justify-center bg-foreground/60 backdrop-blur-sm p-0 sm:items-center sm:p-4"}>
+      <div className={embedded ? "flex min-h-0 w-full flex-col overflow-hidden bg-background" : "flex h-[100dvh] w-full flex-col overflow-hidden border-foreground bg-background shadow-card sm:h-[96dvh] sm:max-w-2xl sm:rounded-3xl sm:border-2"}>
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border p-3 sm:p-4">
           <div className="min-w-0">
             <p className="truncate text-sm font-extrabold text-foreground">{title ?? "Pembayaran Fast Track"}</p>
@@ -137,7 +153,7 @@ export function PaymentIframeModal({ open, token, paymentUrl, onClose, onSuccess
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
             <CheckCircle2 className="h-12 w-12 text-emerald-500" />
             <p className="text-lg font-extrabold text-foreground">Pembayaran Berhasil</p>
-            <p className="text-sm text-muted-foreground">Mengalihkan ke halaman sukses…</p>
+            <p className="text-sm text-muted-foreground">{embedded ? "Memperbarui status pembayaran…" : "Mengalihkan ke halaman sukses…"}</p>
           </div>
         ) : renewing ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
@@ -148,6 +164,7 @@ export function PaymentIframeModal({ open, token, paymentUrl, onClose, onSuccess
           <>
             <div className="min-h-0 flex-1 overflow-auto">
               <iframe
+                ref={iframe}
                 key={frameKey}
                 src={url}
                 className="h-full min-h-[560px] w-full border-0"
@@ -157,7 +174,10 @@ export function PaymentIframeModal({ open, token, paymentUrl, onClose, onSuccess
             </div>
             <div className="flex shrink-0 items-center gap-2 border-t border-border p-3 text-xs text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Jangan tutup jendela ini. Sistem otomatis memverifikasi pembayaran Anda.
+              <span>Sistem otomatis memverifikasi pembayaran Anda.</span>
+              {allowRenew && <button type="button" className="ml-auto shrink-0 font-semibold text-primary underline" onClick={() => void renewLink()}>
+                Link kedaluwarsa?
+              </button>}
             </div>
           </>
         )}

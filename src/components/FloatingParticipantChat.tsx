@@ -1,6 +1,6 @@
-import { Link } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Bell, Headset, Loader2, ShieldCheck } from "lucide-react";
+import { FastTrackCheckoutButton } from "@/components/FastTrackCheckoutButton";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Bell, Headset, Loader2, ShieldCheck } from "lucide-react";
 import { ParticipantReports } from "@/components/ParticipantReports";
 import { Button } from "@/components/ui/button";
 import {
@@ -161,7 +161,7 @@ function FastTrackPaymentStatus({ token }: { token: string }) {
         });
         if (error || !data?.ok || !data.data) throw new Error("Status tidak tersedia");
         if (active) {
-          setStatus(data.data);
+          setStatus((current) => current?.payment_status === "paid" ? current : data.data);
           setFailed(false);
         }
       } catch {
@@ -177,6 +177,11 @@ function FastTrackPaymentStatus({ token }: { token: string }) {
       window.removeEventListener("focus", refresh);
     };
   }, [token]);
+
+  const markPaid = useCallback(() => {
+    setStatus((current) => current ? { ...current, payment_status: "paid" } : current);
+    setFailed(false);
+  }, []);
 
   if (failed) {
     return <p role="status" className="text-xs text-muted-foreground">Status pembayaran belum dapat dimuat. Buka ulang chat untuk mencoba lagi.</p>;
@@ -195,11 +200,11 @@ function FastTrackPaymentStatus({ token }: { token: string }) {
         </span>
       </div>
       {!paid && (
-        <Button asChild size="sm" className="w-full">
-          <Link to="/esai" search={{ token }}>
-            Selesaikan Pembayaran <ArrowRight aria-hidden="true" />
-          </Link>
-        </Button>
+        <FastTrackCheckoutButton
+          token={token}
+          onPaid={markPaid}
+          className="inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60"
+        />
       )}
     </section>
   );

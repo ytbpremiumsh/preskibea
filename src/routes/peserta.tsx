@@ -1,6 +1,6 @@
 import { reportRequest } from "@/lib/reports";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -116,6 +116,9 @@ function PesertaPage() {
     };
   }, [data, menu]);
   const channelUrl = whatsappChannelUrl(settings.whatsapp_channel_url);
+  const confirmPayment = useCallback((token: string) => {
+    setData((current) => current?.token === token ? { ...current, payment_status: "paid" } : current);
+  }, []);
   const enter = async (normalized: string) => {
     setBusy(true);
     setProblem(null);
@@ -262,7 +265,7 @@ function PesertaPage() {
               <div className="space-y-5">
                 {tab === "tahapan" && settings.status_enabled && (
                   <section>
-                    <StatusResult data={data} />
+                    <StatusResult data={data} onPaymentConfirmed={confirmPayment} />
                   </section>
                 )}
                 {tab === "benefit" && settings.benefits_enabled && (
