@@ -3,7 +3,6 @@ import { HeartHandshake, Trophy, Wallet, ArrowRight, CheckCircle2, Sparkles, Shi
 import heroDefault from "@/assets/students-hero.png";
 import posterDefault from "@/assets/poster-beasiswa.png";
 import benefitDefault from "@/assets/benefit-prestasi-kita.webp";
-import { FloatingParticipantChat } from "@/components/FloatingParticipantChat";
 import { Countdown } from "@/components/Countdown";
 import { AboutMockup } from "@/components/AboutMockup";
 import { FAQSection } from "@/components/FAQSection";
@@ -270,7 +269,6 @@ function Index() {
       <div className="container-page overflow-visible">
         <AdSlot placement="after_faq" />
       </div>
-      <FloatingParticipantChat />
     </div>
   );
 }

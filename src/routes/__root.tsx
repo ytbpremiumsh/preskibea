@@ -8,6 +8,7 @@ import {
   HeadContent,
 } from "@tanstack/react-router";
 
+import { FloatingParticipantChat } from "@/components/FloatingParticipantChat";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { Toaster } from "@/components/ui/sonner";
@@ -106,6 +107,7 @@ function RootComponent() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isBareLayout = pathname.startsWith("/admin") || pathname.startsWith("/login");
   const isPublic = !isBareLayout;
+  const isParticipantDashboard = pathname === "/peserta" || pathname.startsWith("/peserta/");
   const { globalWidgets } = useBranding();
 
   return (
@@ -150,6 +152,7 @@ function RootComponent() {
               )}
 
               <SiteFooter />
+              {!isParticipantDashboard && <FloatingParticipantChat />}
             </div>
           </MaintenanceGate>
         )}
