@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
-import { kindLabel, type RegKind } from "@/lib/token";
+import { kindFromToken, kindLabel, type RegKind } from "@/lib/token";
 import { supabase } from "@/integrations/supabase/client";
 
 const tierBadges = {
@@ -45,7 +45,11 @@ async function copyCode(token: string) {
 
 type Step = "email" | "whatsapp" | null;
 
-export function RegistrationCodeRecovery({ onSelect }: { onSelect: (token: string) => void }) {
+export function RegistrationCodeRecovery({ onSelect, triggerLabel = "Lupa Kode Pendaftaran?", preferredKind }: {
+  onSelect: (token: string) => void;
+  triggerLabel?: string;
+  preferredKind?: RegKind;
+}) {
   const [step, setStep] = useState<Step>(null);
   const [email, setEmail] = useState("");
   const currentStep = useRef<Step>(null);
@@ -68,7 +72,7 @@ export function RegistrationCodeRecovery({ onSelect }: { onSelect: (token: strin
           variant="outline"
           className="mt-3 h-11 w-full border-amber-200 bg-amber-50 font-semibold text-amber-950 hover:border-amber-300 hover:bg-amber-100 hover:text-amber-950"
         >
-          <KeyRound aria-hidden="true" /> Lupa Kode Pendaftaran?
+          <KeyRound aria-hidden="true" /> {triggerLabel}
         </Button>
       </DialogTrigger>
       {step === "email" && (
@@ -106,7 +110,7 @@ export function RegistrationCodeRecovery({ onSelect }: { onSelect: (token: strin
               Masukkan 4 digit terakhir nomor WhatsApp yang Anda gunakan saat mendaftar.
             </DialogDescription>
           </DialogHeader>
-          <RecoveryForm email={email} onBack={() => show("email")} onSelect={(token) => {
+          <RecoveryForm email={email} preferredKind={preferredKind} onBack={() => show("email")} onSelect={(token) => {
             onSelect(token);
             show(null);
           }} />
@@ -116,8 +120,9 @@ export function RegistrationCodeRecovery({ onSelect }: { onSelect: (token: strin
   );
 }
 
-function RecoveryForm({ email, onBack, onSelect }: {
+function RecoveryForm({ email, preferredKind, onBack, onSelect }: {
   email: string;
+  preferredKind?: RegKind;
   onBack: () => void;
   onSelect: (token: string) => void;
 }) {
@@ -163,6 +168,14 @@ function RecoveryForm({ email, onBack, onSelect }: {
     setProblem("");
   }
 
+  const paid = (item: Match) => (item.tier === "standard" || item.tier === "premium") && item.valid;
+  const belongsToCategory = (item: Match) =>
+    preferredKind && (item.kind ?? kindFromToken(item.token)) === preferredKind;
+  const ordered = matches?.slice().sort((first, second) =>
+    Number(Boolean(belongsToCategory(second))) - Number(Boolean(belongsToCategory(first))) ||
+    Number(paid(second)) - Number(paid(first)),
+  );
+
   return (
     <div className="grid gap-4 p-5">
       <form className="grid gap-4" onSubmit={search}>
@@ -196,7 +209,7 @@ function RecoveryForm({ email, onBack, onSelect }: {
       {matches?.length === 0 && <p role="status" className="text-sm text-muted-foreground">Tidak ada pendaftaran yang cocok. Periksa kembali email dan digit WhatsApp Anda.</p>}
       {matches && matches.length > 0 && (
         <ul aria-label="Pendaftaran yang ditemukan" className="space-y-2">
-          {matches.map((item) => {
+          {ordered?.map((item) => {
             const tier = item.tier && tierBadges[item.tier];
             const registeredAt = item.created_at ? new Date(item.created_at) : null;
             return (
@@ -215,7 +228,9 @@ function RecoveryForm({ email, onBack, onSelect }: {
                       </span>
                     )}
                     <span className={`rounded-full px-2 py-1 text-xs font-semibold ${item.valid ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
-                      {item.valid ? "Sudah Valid" : "Belum Valid"}
+                      {paid(item) ? "Pembayaran terkonfirmasi"
+                        : item.tier === "standard" || item.tier === "premium" ? "Belum dibayar"
+                          : item.valid ? "Sudah Valid" : "Belum Valid"}
                     </span>
                   </div>
                 </div>
@@ -232,7 +247,7 @@ function RecoveryForm({ email, onBack, onSelect }: {
                     <Button type="button" size="sm" variant="ghost" onClick={() => void copyCode(item.token)}>
                       <Copy aria-hidden="true" /> Salin kode
                     </Button>
-                    <Button type="button" size="sm" variant="outline" onClick={() => onSelect(item.token)}>
+                    <Button type="button" size="sm" variant={paid(item) ? "default" : "outline"} onClick={() => onSelect(item.token)}>
                       Gunakan kode
                     </Button>
                   </div>

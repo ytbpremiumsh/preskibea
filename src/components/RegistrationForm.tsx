@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Calendar, CheckCircle2, Loader2, UploadCloud, Zap, Clock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,6 +7,8 @@ import type { FormField, FormSchema } from "@/lib/form-schema";
 import { STANDARD_REG_COLUMNS } from "@/lib/form-schema";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { submitRegistrationFn } from "@/lib/api";
+import { RegistrationCodeRecovery } from "@/components/RegistrationCodeRecovery";
+import { PARTICIPANT_SESSION_KEY } from "@/lib/token";
 
 function f(
   name: string,
@@ -233,45 +235,8 @@ export function RegistrationForm({
   const [files, setFiles] = useState<Record<string, File | null>>({});
   const [registrationType, setRegistrationType] = useState<"reguler" | "fast_track">(initialType);
   const [fastTrackType, setFastTrackType] = useState<"standard" | "premium">(initialFastTrackType);
-  const [activePaymentLink, setActivePaymentLink] = useState<string | null>(null);
-  const [aulaaPaymentId, setAulaaPaymentId] = useState<string | null>(null);
-  const [dokuPaymentUrl, setDokuPaymentUrl] = useState<string | null>(null);
-  const [showPaymentIframe, setShowPaymentIframe] = useState(false);
-  const [paymentProvider, setPaymentProvider] = useState<string>("doku");
-  const [fastTrackFee, setFastTrackFee] = useState<number>(15000);
-  const [submittedToken, setSubmittedToken] = useState<string | null>(null);
-  const [submittedData, setSubmittedData] = useState<any>(null);
-
-  useEffect(() => {
-    supabase
-      .from("site_settings")
-      .select("key, value")
-      .in("key", ["mayar_fast_track_link", "payment_provider", "aulaa_config", "fast_track_fee", "fast_track_premium_fee"])
-      .then(({ data }) => {
-        if (!data) return;
-        
-        const rawProvider = data.find(s => s.key === "payment_provider")?.value as any;
-        const provider = (typeof rawProvider === "string" ? rawProvider : rawProvider?.provider ?? "")
-          .toString().replace(/["\s]/g, "").toLowerCase() || "doku";
-        setPaymentProvider(provider);
-        const mayarLink = data.find(s => s.key === "mayar_fast_track_link")?.value as string;
-        const aulaa = data.find(s => s.key === "aulaa_config")?.value as any;
-        const fee = data.find(s => s.key === "fast_track_fee")?.value;
-        const premiumFee = data.find(s => s.key === "fast_track_premium_fee")?.value;
-
-        if (fee) setFastTrackFee(Number(fee));
-        if (premiumFee && fastTrackType === "premium") setFastTrackFee(Number(premiumFee));
-
-        if (provider === "aulaa" && aulaa?.project_id) {
-          // Fallback if Edge Function doesn't return URL
-          // But usually we prefer the dynamic one from submitRegistrationFn
-          setActivePaymentLink(null); 
-        } else if (mayarLink) {
-          setActivePaymentLink(mayarLink);
-        }
-      });
-  }, []);
-
+  const [duplicate, setDuplicate] = useState(false);
+  const submission = useRef(false);
 
   useEffect(() => {
     supabase
@@ -356,6 +321,7 @@ export function RegistrationForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submission.current || duplicate) return;
     const newErrors: Record<string, string> = {};
     for (const f of schema.fields) {
       if (f.type === "file") {
@@ -381,6 +347,7 @@ export function RegistrationForm({
       return;
     }
     setErrors({});
+    submission.current = true;
     setSubmitting(true);
 
     try {
@@ -432,16 +399,8 @@ export function RegistrationForm({
       if (payload.address == null) payload.address = "-";
       payload.extra = extra;
 
-      console.log("Submitting registration payload:", payload);
-      const res = await submitRegistrationFn({ data: payload as any });
-      const token = res?.token;
-      const invoiceUrl = (res as any)?.invoice_url;
-      const paymentId = (res as any)?.aulaa_payment_id || (payload.extra as any)?.aulaa_payment_id;
-      
-      setSubmittedToken(token);
-      setSubmittedData(payload);
-      
-      console.log("Registration submitted, token:", token, "invoice:", invoiceUrl, "paymentId:", paymentId);
+      const { token } = await submitRegistrationFn({ data: payload as any });
+      if (!token) throw new Error("Kode pendaftaran belum tersedia.");
 
       // Fire-and-forget WA notification (include token)
       try {
@@ -465,155 +424,24 @@ export function RegistrationForm({
 
       toast.success("Pendaftaran berhasil dikirim!");
       
-      // If fast track, handle payment
-      if (registrationType === "fast_track") {
-        // Provider yang dipakai server adalah sumber kebenaran (penting saat deploy di VPS)
-        const activeProviderResp = String((res as any)?.provider || paymentProvider || "doku").toLowerCase();
-
-        if (activeProviderResp === "aulaa") {
-          if (paymentId) {
-            setAulaaPaymentId(paymentId);
-            setShowPaymentIframe(true);
-          } else if (invoiceUrl) {
-            setDokuPaymentUrl(invoiceUrl);
-            setShowPaymentIframe(true);
-          } else {
-            toast.error("Pembayaran Aulaa.co belum dapat dibuat. Periksa konfigurasi Aulaa di dashboard admin.");
-            setSubmitting(false);
-          }
-          return;
-        }
-
-        if (activeProviderResp === "doku") {
-          if (invoiceUrl) {
-            setDokuPaymentUrl(invoiceUrl);
-            setShowPaymentIframe(true);
-          } else {
-            toast.error(
-              "Pembayaran Doku belum dapat dibuat. Periksa kembali Client ID & Secret Key Doku di dashboard admin.",
-            );
-            setSubmitting(false);
-          }
-          return;
-        }
-
-        // Provider lain (Mayar) — pakai invoice dari server, fallback link statis hanya untuk Mayar
-        const finalRedirectUrl = invoiceUrl || (activeProviderResp === "mayar" ? activePaymentLink : null);
-        if (finalRedirectUrl) {
-          toast.info("Mengarahkan ke pembayaran...");
-          setTimeout(() => {
-            window.location.assign(finalRedirectUrl);
-          }, 800);
-          return;
-        }
-
-        toast.error("Gagal membuat link pembayaran. Silakan hubungi admin.");
-        setSubmitting(false);
-        return;
+      try {
+        await navigate({ to: "/pendaftaran/sukses", search: { kind, token }, replace: true });
+      } catch {
+        const search = new URLSearchParams({ kind, token });
+        window.location.replace(`/pendaftaran/sukses?${search}`);
       }
-
-      setValues({});
-      setFiles({});
-      
-      handleSuccessRedirect(payload, token);
     } catch (err) {
-      console.error("registration submit error", err);
-      const msg = serializeError(err);
-      toast.error(`Gagal mengirim pendaftaran: ${msg}`);
+      if (err instanceof Error && err.message === "registration_exists") {
+        setDuplicate(true);
+      } else {
+        const msg = serializeError(err);
+        toast.error(`Gagal mengirim pendaftaran: ${msg}`);
+      }
     } finally {
+      submission.current = false;
       setSubmitting(false);
     }
   };
-
-  const handleSuccessRedirect = (payload: any, token: string) => {
-    try {
-      navigate({
-        to: "/pendaftaran/sukses",
-        search: {
-          name: String(payload.full_name ?? ""),
-          email: String(payload.email ?? ""),
-          whatsapp: String(payload.whatsapp ?? ""),
-          kind,
-          token,
-        },
-      });
-    } catch (navErr) {
-      console.error("navigate error", navErr);
-      if (typeof window !== "undefined") {
-        const params = new URLSearchParams({
-          name: String(payload.full_name ?? ""),
-          email: String(payload.email ?? ""),
-          whatsapp: String(payload.whatsapp ?? ""),
-          kind,
-          token,
-        });
-        window.location.href = `/pendaftaran/sukses?${params.toString()}`;
-      }
-    }
-  };
-
-  // Polling for payment status (Aulaa/Doku) — auto close popup + redirect on success
-  useEffect(() => {
-    if (!showPaymentIframe || !submittedToken) return;
-
-    let stopped = false;
-    let attempts = 0;
-
-    const finish = () => {
-      if (stopped) return;
-      stopped = true;
-      toast.success("Pembayaran berhasil diverifikasi!");
-      setShowPaymentIframe(false);
-      setDokuPaymentUrl(null);
-      setAulaaPaymentId(null);
-      setValues({});
-      setFiles({});
-      handleSuccessRedirect(submittedData, submittedToken);
-    };
-
-    const check = async () => {
-      if (stopped) return;
-      attempts += 1;
-
-      // 1) Cek status di database (diisi oleh webhook)
-      const { data } = await supabase
-        .from("registrations")
-        .select("payment_status")
-        .eq("token", submittedToken)
-        .maybeSingle();
-
-      if (data?.payment_status === "paid") return finish();
-
-      // 2) Fallback: tanya langsung ke payment gateway setiap ~6 detik
-      if (attempts % 2 === 0) {
-        try {
-          const { data: res } = await supabase.functions.invoke("check-payment-status", {
-            body: { token: submittedToken },
-          });
-          if ((res as any)?.status === "paid") return finish();
-        } catch {
-          /* ignore */
-        }
-      }
-    };
-
-    const interval = setInterval(check, 3000);
-    check();
-
-    // 3) Jika halaman pembayaran mengirim pesan sukses dari iframe
-    const onMessage = (ev: MessageEvent) => {
-      const raw = typeof ev.data === "string" ? ev.data : JSON.stringify(ev.data ?? "");
-      if (/success|settlement|paid/i.test(raw)) check();
-    };
-    window.addEventListener("message", onMessage);
-
-    return () => {
-      stopped = true;
-      clearInterval(interval);
-      window.removeEventListener("message", onMessage);
-    };
-  }, [showPaymentIframe, submittedToken, submittedData]);
-
 
   const grouped = useMemo(() => {
     const level = values["education_level"] ?? "";
@@ -638,6 +466,28 @@ export function RegistrationForm({
     return { requiredDataFields, optionalDataFields, fileFields };
   }, [schema, values]);
 
+
+  if (duplicate) {
+    return (
+      <section className="mx-auto my-12 max-w-lg space-y-4 rounded-2xl border bg-card p-6 shadow-soft">
+        <h1 className="text-2xl font-extrabold">Lanjutkan pendaftaran sebelumnya</h1>
+        <p className="text-sm text-muted-foreground">
+          Verifikasi email dan 4 digit terakhir nomor WhatsApp untuk menemukan kode pendaftaran Anda.
+        </p>
+        <RegistrationCodeRecovery triggerLabel="Verifikasi dan lanjutkan" preferredKind={kind} onSelect={(token) => {
+          try {
+            localStorage.setItem(PARTICIPANT_SESSION_KEY, token);
+            void navigate({ to: "/peserta", replace: true });
+          } catch {
+            toast.error("Penyimpanan browser tidak tersedia. Salin kode dan masukkan di Dashboard Peserta.");
+          }
+        }} />
+        <button type="button" className="text-sm font-semibold text-primary underline" onClick={() => setDuplicate(false)}>
+          Periksa kembali isian
+        </button>
+      </section>
+    );
+  }
 
   if (loading) {
     return (
@@ -842,74 +692,6 @@ export function RegistrationForm({
       <AdSlot placement="form_bottom" />
     </section>
 
-    {showPaymentIframe && (aulaaPaymentId || dokuPaymentUrl) && (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-        <div className="w-full max-w-2xl bg-white rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
-          <div className="p-4 border-b flex items-center justify-between bg-white shrink-0">
-            <div>
-              <h3 className="font-bold text-foreground">Konfirmasi Pembayaran</h3>
-              {dokuPaymentUrl && (
-                <p className="text-[10px] text-primary font-bold uppercase tracking-wider">
-                  BEASISWA PENDIDIKAN PRESTASI KITA #8 - PEMBAYARAN QRIS
-                </p>
-              )}
-            </div>
-            <button 
-              onClick={() => setShowPaymentIframe(false)}
-              className="p-2 hover:bg-muted rounded-full transition"
-            >
-              ✕
-            </button>
-          </div>
-          
-          <div className="flex-1 overflow-y-auto">
-            {dokuPaymentUrl ? (
-              <div className="w-full h-[600px] min-h-[50vh]">
-                <iframe 
-                  src={dokuPaymentUrl}
-                  className="w-full h-full border-0"
-                  title="Doku Payment"
-                  allow="payment"
-                />
-              </div>
-            ) : (
-              <div className="p-8 text-center space-y-6">
-                <div className="mx-auto w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                  <UploadCloud size={32} />
-                </div>
-                <div>
-                  <h4 className="text-xl font-bold text-foreground">Selesaikan Pembayaran</h4>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Klik tombol di bawah untuk membuka halaman pembayaran. 
-                    Sistem akan otomatis mendeteksi ketika pembayaran Anda berhasil.
-                  </p>
-                </div>
-                
-                <a 
-                  href={dokuPaymentUrl || (aulaaPaymentId ? `https://payment.aulaa.co/pay/${aulaaPaymentId}` : "#")}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-4 text-base font-bold text-primary-foreground shadow-lg hover:shadow-xl transition-all hover:-translate-y-0.5"
-                >
-                  Bayar Sekarang
-                </a>
-
-                <div className="p-4 rounded-2xl bg-primary/5">
-                  <p className="text-xs text-primary font-medium">
-                    Jangan tutup halaman ini setelah membayar. Tunggu beberapa saat hingga sistem memverifikasi pembayaran Anda secara otomatis.
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="border-t p-3 text-center text-[11px] font-semibold text-muted-foreground shrink-0">
-            <span className="inline-block h-2 w-2 rounded-full bg-primary animate-pulse mr-2 align-middle" />
-            Menunggu pembayaran… pop-up akan tertutup otomatis dan Anda diarahkan ke halaman sukses beserta kode pendaftaran.
-          </div>
-        </div>
-      </div>
-    )}
 
     </>
   );

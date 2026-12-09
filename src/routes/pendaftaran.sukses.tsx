@@ -1,8 +1,10 @@
 import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
 import { CheckCircle2, ArrowRight, Heart, FileUp, KeyRound, Copy, Check, Share2, CreditCard } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { PaymentIframeModal } from "@/components/PaymentIframeModal";
+import { FastTrackCheckoutButton } from "@/components/FastTrackCheckoutButton";
+import { supabase } from "@/integrations/supabase/client";
+import { PARTICIPANT_SESSION_KEY } from "@/lib/token";
 
 
 type Search = {
@@ -31,33 +33,43 @@ export const Route = createFileRoute("/pendaftaran/sukses")({
 });
 
 function SuksesPage() {
-  const { name, email, whatsapp, kind, token } = useSearch({ from: "/pendaftaran/sukses" });
-  const [fastTrackPayUrl, setFastTrackPayUrl] = useState<string | null>(null);
-  const [isFastTrack, setIsFastTrack] = useState(false);
-  const [ftType, setFtType] = useState<string | null>(null);
-  const [payOpen, setPayOpen] = useState(false);
+  const { name, kind, token } = useSearch({ from: "/pendaftaran/sukses" });
+  const [registration, setRegistration] = useState<{
+    token: string;
+    fastTrack: boolean;
+    paid: boolean;
+    tier: "standard" | "premium";
+  } | null>(null);
+  const [failedToken, setFailedToken] = useState<string>();
+  const current = registration?.token === token ? registration : null;
+  const isFastTrack = current?.fastTrack ?? false;
+  const ftType = current?.tier;
+  const fastTrackPaid = isFastTrack && current?.paid;
+  const markPaid = useCallback(() => {
+    setRegistration((previous) => previous?.token === token && previous ? { ...previous, paid: true } : previous);
+    toast.success("Pembayaran Fast Track berhasil diverifikasi!");
+  }, [token]);
 
   useEffect(() => {
-    if (token && token.includes("-") && (token.startsWith("PK-") || token.startsWith("KP-"))) {
-      // Check if this is a fast track registration needing payment
-      import("@/integrations/supabase/client").then(({ supabase }) => {
-        supabase
-          .from("registrations")
-          .select("fast_track, payment_status, payment_url, extra")
-          .eq("token", token)
-          .maybeSingle()
-          .then(({ data }) => {
-            setIsFastTrack(Boolean(data?.fast_track));
-            if (data?.fast_track) {
-              const type = (data.extra as any)?.fast_track_type || "standard";
-              setFtType(type);
-              if (data?.payment_status === "pending" && data?.payment_url) {
-                setFastTrackPayUrl(data.payment_url);
-              }
-            }
-          });
-      });
-    }
+    if (!token) return;
+    let active = true;
+    void (async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke("cek-status-pendaftar", { body: { token } });
+        if (error || !data?.ok || !data.data) throw new Error();
+        if (!active) return;
+        setRegistration({
+          token,
+          fastTrack: data.data.fast_track === true,
+          paid: data.data.payment_status === "paid",
+          tier: data.data.extra?.fast_track_type === "premium" ? "premium" : "standard",
+        });
+        setFailedToken(undefined);
+      } catch {
+        if (active) setFailedToken(token);
+      }
+    })();
+    return () => { active = false; };
   }, [token]);
   const berkasTo = kind === "ekonomi" ? "/berkas/ekonomi/upload" : kind === "umum" ? "/berkas/umum/upload" : kind === "yatim" ? "/berkas/yatim/upload" : "/berkas/prestasi/upload";
   const jenis = kind === "ekonomi" ? "Beasiswa Ekonomi" : kind === "prestasi" ? "Beasiswa Prestasi" : kind === "umum" ? "Beasiswa Umum" : kind === "yatim" ? "Beasiswa Yatim" : "Beasiswa";
@@ -112,13 +124,30 @@ function SuksesPage() {
               </button>
             </div>
             <div className="mt-4 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-200">
-              ⚠️ <span className="font-semibold">Simpan kode ini baik-baik.</span> Kode wajib dimasukkan saat <strong>kirim berkas</strong> dan <strong>cek status</strong> pendaftaran. Kode juga sudah kami kirim via Email.
+              ⚠️ <span className="font-semibold">Simpan kode ini baik-baik.</span> Kode wajib dimasukkan saat <strong>kirim berkas</strong> dan <strong>cek status</strong> pendaftaran. Simpan atau salin sekarang agar Anda bisa melanjutkan dengan kode yang sama.
             </div>
           </div>
         )}
 
+        <Link to="/peserta" onClick={() => {
+          if (!token) return;
+          try { localStorage.setItem(PARTICIPANT_SESSION_KEY, token); } catch { /* Kode dapat disalin manual. */ }
+        }} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full border border-primary/30 px-5 py-3 text-sm font-semibold text-primary hover:bg-primary/5">
+          Buka Dashboard Peserta <ArrowRight size={16} />
+        </Link>
+        {!token && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Gunakan Lupa Kode Pendaftaran di Dashboard Peserta jika kode Anda belum tampil.
+          </p>
+        )}
+        {token && !current && (
+          <p role="status" className="mt-4 text-sm text-muted-foreground">
+            {failedToken === token ? "Status belum dapat dimuat. Simpan kode di atas dan cek kembali di Dashboard Peserta." : "Memuat status pendaftaran…"}
+          </p>
+        )}
+
         {/* Status Fast Track — hanya tampil untuk pendaftar Fast Track */}
-        {!isFastTrack ? null : fastTrackPayUrl ? (
+        {!isFastTrack ? null : !fastTrackPaid ? (
           <div className="mt-6 rounded-3xl border-2 border-primary bg-primary-soft/30 p-6 md:p-7 shadow-card animate-in fade-in slide-in-from-bottom-2">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
@@ -130,29 +159,16 @@ function SuksesPage() {
                 </div>
                 <h2 className="mt-0.5 text-lg font-extrabold text-foreground">Selesaikan Pembayaran</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Kamu memilih jalur <strong>{ftType === "premium" ? "Fast Track Premium" : "Fast Track"}</strong>. Silakan selesaikan pembayaran agar status pendaftaran otomatis valid (Lolos Kirim Poster & Bebas Follow Sosmed).
+                  Kamu memilih jalur <strong>{ftType === "premium" ? "Fast Track Premium" : "Fast Track"}</strong>. Pendaftaran sudah tersimpan. Gunakan kode di atas untuk melanjutkan pembayaran. Status akan otomatis diperbarui setelah pembayaran terkonfirmasi.
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setPayOpen(true)}
-              className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-soft hover:opacity-95 transition"
-            >
-              Bayar Sekarang <ArrowRight size={16} />
-            </button>
             {token && (
-              <PaymentIframeModal
-              renewOnOpen
-                open={payOpen}
+              <FastTrackCheckoutButton
                 token={token}
-                paymentUrl={fastTrackPayUrl}
-                onClose={() => setPayOpen(false)}
-                onSuccess={() => {
-                  setPayOpen(false);
-                  setFastTrackPayUrl(null);
-                  toast.success("Pembayaran Fast Track berhasil diverifikasi!");
-                }}
+                onPaid={markPaid}
+                label="Lanjutkan pembayaran"
+                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-soft hover:opacity-95 disabled:opacity-60"
               />
             )}
           </div>
@@ -203,7 +219,7 @@ function SuksesPage() {
 
         {/* Langkah Lanjutan */}
         {/* Fast Track (sudah bayar): poster otomatis Lolos (hijau), lanjut langsung ke kirim berkas */}
-        {isFastTrack && !fastTrackPayUrl ? (
+        {fastTrackPaid ? (
           <>
             {/* Langkah 2: Bagikan Poster — LOLOS untuk Fast Track */}
             <div className="mt-6 rounded-3xl border-2 border-emerald-500/40 bg-emerald-50/60 dark:bg-emerald-950/20 p-6 md:p-7 shadow-card animate-in fade-in slide-in-from-bottom-2">
@@ -251,7 +267,7 @@ function SuksesPage() {
               </div>
             )}
           </>
-        ) : !isFastTrack ? (
+        ) : current && !isFastTrack ? (
           <>
             {/* Langkah 2: Bagikan Poster — Reguler */}
             <div className="mt-6 rounded-3xl border-2 border-primary/30 bg-card p-6 md:p-7 shadow-card">

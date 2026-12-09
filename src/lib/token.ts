@@ -1,3 +1,5 @@
+export const PARTICIPANT_SESSION_KEY = "peserta_session_token";
+
 export type RegKind = "prestasi" | "ekonomi" | "umum" | "yatim";
 
 const KIND_BY_CODE: Record<string, RegKind> = {

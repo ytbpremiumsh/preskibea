@@ -6,10 +6,11 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { supabase } from "@/integrations/supabase/client";
 import { kindFromToken } from "@/lib/token";
 
-export function FastTrackCheckoutButton({ token, onPaid, className }: {
+export function FastTrackCheckoutButton({ token, onPaid, className, label = "Selesaikan Pembayaran" }: {
   token: string;
   onPaid: () => void;
   className?: string;
+  label?: string;
 }) {
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -56,7 +57,7 @@ export function FastTrackCheckoutButton({ token, onPaid, className }: {
   return (
     <>
       <button ref={trigger} type="button" disabled={loading} className={className} onClick={() => void openCheckout()}>
-        {loading ? "Menyiapkan pembayaran…" : "Selesaikan Pembayaran"}
+        {loading ? "Menyiapkan pembayaran…" : label}
         {loading ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <ArrowRight size={14} aria-hidden="true" />}
       </button>
       <Dialog open={paymentUrl !== null} onOpenChange={(open) => { if (!open) setPaymentUrl(null); }}>

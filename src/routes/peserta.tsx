@@ -17,7 +17,7 @@ import { RegistrationCodeRecovery } from "@/components/RegistrationCodeRecovery"
 import { ParticipantReports } from "@/components/ParticipantReports";
 import { kindLabel } from "@/lib/token";
 import { supabase } from "@/integrations/supabase/client";
-import { isValidToken, normalizeToken } from "@/lib/token";
+import { isValidToken, normalizeToken, PARTICIPANT_SESSION_KEY } from "@/lib/token";
 import {
   DEFAULT_PESERTA_SETTINGS,
   normalizePesertaSettings,
@@ -35,7 +35,6 @@ export const Route = createFileRoute("/peserta")({
   }),
   component: PesertaPage,
 });
-const SESSION_KEY = "peserta_session_token";
 const TAB_KEY = "peserta_active_tab";
 const SEEN_KEY = "peserta_reports_seen";
 function PesertaPage() {
@@ -69,7 +68,7 @@ function PesertaPage() {
     };
   }, []);
   useEffect(() => {
-    const saved = localStorage.getItem(SESSION_KEY);
+    const saved = localStorage.getItem(PARTICIPANT_SESSION_KEY);
     if (saved && isValidToken(saved)) void enter(saved);
     const tab = localStorage.getItem(TAB_KEY);
     if (tab === "tahapan" || tab === "benefit" || tab === "laporan") setMenu(tab);
@@ -131,9 +130,9 @@ function PesertaPage() {
         throw new Error("Token tidak ditemukan atau layanan sedang tidak tersedia.");
       setData(result.data as StatusData);
       setTokenInput("");
-      localStorage.setItem(SESSION_KEY, normalized);
+      localStorage.setItem(PARTICIPANT_SESSION_KEY, normalized);
     } catch (err) {
-      localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(PARTICIPANT_SESSION_KEY);
       setProblem((err as Error).message);
     } finally {
       setBusy(false);
@@ -202,7 +201,7 @@ function PesertaPage() {
                 variant="outline"
                 onClick={() => {
                   setData(null);
-                  localStorage.removeItem(SESSION_KEY);
+                  localStorage.removeItem(PARTICIPANT_SESSION_KEY);
                   localStorage.removeItem(TAB_KEY);
                   setMenu("home");
                 }}

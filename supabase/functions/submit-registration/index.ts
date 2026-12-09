@@ -89,6 +89,16 @@ serve(async (req) => {
       );
     }
     const data = parsed.data;
+    const identity = JSON.stringify([
+      data.kind,
+      data.full_name.normalize("NFKC").toLowerCase().replace(/\s+/g, " "),
+      data.birth_date,
+      data.email,
+      normalizeNumber(data.whatsapp),
+    ]);
+    const fingerprint = encodeHex(new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity)),
+    ));
 
     let lastError: { code?: string; message?: string } | null = null;
     let registrationId: string | null = null;
@@ -100,6 +110,7 @@ serve(async (req) => {
         .from("registrations")
         .insert({
           token,
+          registration_fingerprint: fingerprint,
           kind: data.kind,
           fast_track: data.fast_track,
           status: data.fast_track ? "pending" : "approved",
@@ -131,7 +142,19 @@ serve(async (req) => {
         break;
       }
       lastError = error;
-      if (error.code !== "23505") {
+      if (error.code === "23505") {
+        const existing = await supabaseAdmin.from("registrations")
+          .select("id")
+          .eq("registration_fingerprint", fingerprint)
+          .maybeSingle();
+        if (existing.error) throw existing.error;
+        if (existing.data) {
+          return new Response(JSON.stringify({ error: "registration_exists" }), {
+            status: 409,
+            headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
+          });
+        }
+      } else {
         return new Response(JSON.stringify({ error: error.message }), {
           status: 500,
           headers: { ...cors, "Content-Type": "application/json" },
@@ -281,7 +304,7 @@ serve(async (req) => {
                 amount: amount,
                 invoice_number: token,
                 currency: "IDR",
-                callback_url: (cleanOrigin || "https://preskibea.lovable.app") + "/pendaftaran/sukses",
+                callback_url: `${cleanOrigin || "https://preskibea.lovable.app"}/pendaftaran/sukses?token=${encodeURIComponent(token)}&kind=${data.kind}`,
                 line_items: [
                   {
                     name: "Pendaftaran Fast Track Batch 8",

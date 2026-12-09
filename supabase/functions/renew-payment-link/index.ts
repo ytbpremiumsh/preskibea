@@ -161,7 +161,7 @@ Deno.serve(async (req) => {
           amount,
           invoice_number: invoiceNumber,
           currency: "IDR",
-          callback_url: `${baseSite}/pendaftaran/sukses`,
+          callback_url: `${baseSite}/pendaftaran/sukses?token=${encodeURIComponent(reg.token)}&kind=${reg.kind}`,
           line_items: [{ name: "Pendaftaran Fast Track Batch 8", price: amount, quantity: 1 }],
         },
         payment: { payment_due_date: 60 },
@@ -209,10 +209,21 @@ Deno.serve(async (req) => {
 
     if (!link) return json({ error: "Gagal membuat link pembayaran baru" }, 502);
 
-    await supabaseAdmin
+    const { data: updated, error: updateError } = await supabaseAdmin
       .from("registrations")
       .update({ payment_url: link, payment_status: "pending", extra: newExtra })
-      .eq("id", reg.id);
+      .eq("id", reg.id)
+      .or("payment_status.is.null,payment_status.neq.paid")
+      .select("id")
+      .maybeSingle();
+    if (updateError) throw updateError;
+    if (!updated) {
+      const { data: current, error } = await supabaseAdmin
+        .from("registrations").select("payment_status").eq("id", reg.id).maybeSingle();
+      if (error) throw error;
+      if (current?.payment_status === "paid") return json({ status: "paid" });
+      return json({ error: "Pendaftaran tidak ditemukan" }, 404);
+    }
 
     return json({ ok: true, payment_url: link, provider });
   } catch (e) {
