@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, MessageSquare, RefreshCw, Save } from "lucide-react";
+import { ArrowLeft, ChevronRight, Loader2, MessageSquare, RefreshCw, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { reportRequest, reportStage, type ParticipantReport } from "@/lib/reports";
@@ -13,6 +13,7 @@ function AdminReports() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<"new" | "progress" | "resolved">("new");
   const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -37,8 +38,9 @@ function AdminReports() {
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
+  const selected = reports.find((report) => report.id === selectedId);
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Laporan Kendala</h1>
@@ -58,12 +60,12 @@ function AdminReports() {
           aria-label="Cari laporan"
           placeholder="Cari judul, nama, atau kode peserta…"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); setSelectedId(null); }}
           className="max-w-md"
         />
 
       </div>
-      <div role="tablist" aria-label="Kategori laporan" className="flex flex-wrap gap-2 border-b pb-3">
+      <div role="group" aria-label="Kategori laporan" className="flex flex-wrap gap-2 border-b pb-3">
         {([
           ["new", "Baru"],
           ["progress", "Dalam Proses"],
@@ -72,30 +74,73 @@ function AdminReports() {
           <button
             key={value}
             type="button"
-            role="tab"
-            aria-selected={filter === value}
-            onClick={() => setFilter(value)}
+            aria-pressed={filter === value}
+            onClick={() => { setFilter(value); setSelectedId(null); }}
             className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${filter === value ? "bg-primary text-primary-foreground" : "border bg-background text-muted-foreground hover:text-foreground"}`}
           >
             {label} <span className="ml-1 opacity-75">({reports.filter((r) => reportStage(r) === value).length})</span>
           </button>
         ))}
       </div>
-      {loading ? (
-        <Loader2 className="animate-spin" />
-      ) : error ? (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      ) : !visible.length ? (
-        <p className="py-12 text-center text-muted-foreground">Tidak ada laporan kendala.</p>
-      ) : (
-        <div className="grid auto-rows-fr items-stretch gap-5 xl:grid-cols-2">
-          {visible.map((report) => (
-            <ReportEditor key={report.id} report={report} onSaved={load} />
-          ))}
-        </div>
-      )}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
+        <section
+          aria-label="Daftar tiket"
+          className={`${selected ? "hidden lg:block" : ""} min-w-0 overflow-hidden rounded-xl border bg-card`}
+        >
+          <h2 className="border-b px-4 py-3 text-sm font-semibold">Tiket ({visible.length})</h2>
+          {loading && !reports.length ? (
+            <p role="status" className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Memuat tiket…
+            </p>
+          ) : visible.length ? (
+            <ul className="max-h-[65vh] divide-y overflow-y-auto">
+              {visible.map((report) => (
+                <li key={report.id}>
+                  <button
+                    type="button"
+                    aria-pressed={selectedId === report.id}
+                    onClick={() => setSelectedId(report.id)}
+                    className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${selectedId === report.id ? "bg-primary/10" : ""}`}
+                  >
+                    <MessageSquare className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{report.subject}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {report.registrations?.full_name || "Peserta"} · #{report.id.slice(0, 8).toUpperCase()}
+                      </span>
+                      <time dateTime={report.created_at} className="mt-1 block text-xs text-muted-foreground">
+                        {new Date(report.created_at).toLocaleString("id-ID")}
+                      </time>
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="p-4 text-sm text-muted-foreground">Tidak ada tiket pada kategori ini.</p>
+          )}
+        </section>
+        {selected ? (
+          <section aria-label="Detail tiket" className="min-w-0 space-y-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="lg:hidden"
+              onClick={() => setSelectedId(null)}
+            >
+              <ArrowLeft /> Kembali ke daftar tiket
+            </Button>
+            <ReportEditor key={selected.id} report={selected} onSaved={load} />
+          </section>
+        ) : (
+          <div className="hidden min-h-64 place-items-center rounded-xl border border-dashed bg-muted/20 p-6 text-center lg:grid">
+            <p className="text-sm text-muted-foreground">Pilih tiket untuk membuka percakapan.</p>
+          </div>
+        )}
+      </div>
       <p className="text-xs text-muted-foreground">Menampilkan maksimal 200 laporan terbaru.</p>
     </div>
   );
@@ -158,7 +203,10 @@ function ReportEditor({
           {new Date(report.created_at).toLocaleString("id-ID")}
         </p>
       </div>
-      <p className="whitespace-pre-wrap break-words text-sm leading-6">{report.message}</p>
+      <div className="max-w-[90%] rounded-xl border bg-muted/40 p-3">
+        <p className="text-xs font-bold text-muted-foreground">Peserta</p>
+        <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6">{report.message}</p>
+      </div>
       {report.image_url && (
         <div className="min-w-0 space-y-3">
           <Button type="button" variant="outline" size="sm" aria-expanded={showImage} onClick={() => setShowImage((visible) => !visible)}>
