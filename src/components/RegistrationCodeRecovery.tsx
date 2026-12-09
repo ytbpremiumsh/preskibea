@@ -1,54 +1,95 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { KeyRound, Loader2 } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, KeyRound, Loader2, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { supabase } from "@/integrations/supabase/client";
 
 type Match = { name: string; token: string; valid: boolean };
 
+type Step = "email" | "whatsapp" | null;
+
 export function RegistrationCodeRecovery({ onSelect }: { onSelect: (token: string) => void }) {
-  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<Step>(null);
+  const [email, setEmail] = useState("");
+  const currentStep = useRef<Step>(null);
+
+  function show(next: Step) {
+    currentStep.current = next;
+    setStep(next);
+    if (!next) setEmail("");
+  }
+
+  function restoreFocus(event: Event) {
+    if (currentStep.current) event.preventDefault();
+  }
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={step !== null} onOpenChange={(open) => show(open ? "email" : null)}>
       <DialogTrigger asChild>
         <Button type="button" variant="link" className="mt-2 h-auto px-0 py-2">
           Lupa Kode Pendaftaran?
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85dvh] w-[calc(100%_-_2rem)] overflow-y-auto rounded-2xl">
-        <DialogHeader>
-          <DialogTitle>Lupa Kode Pendaftaran</DialogTitle>
-          <DialogDescription>Gunakan email dan nomor WhatsApp yang terdaftar untuk menemukan kode Anda.</DialogDescription>
-        </DialogHeader>
-        {open && <RecoveryForm onSelect={(token) => {
-          onSelect(token);
-          setOpen(false);
-        }} />}
-      </DialogContent>
+      {step === "email" && (
+        <DialogContent key="email" onCloseAutoFocus={restoreFocus} className="w-[calc(100%_-_2rem)] rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Lupa Kode Pendaftaran</DialogTitle>
+            <DialogDescription>Masukkan email yang digunakan saat mendaftar.</DialogDescription>
+          </DialogHeader>
+          <form className="grid gap-3" onSubmit={(event) => {
+            event.preventDefault();
+            if (!email.trim()) return;
+            setEmail(email.trim());
+            show("whatsapp");
+          }}>
+            <label className="grid gap-2 text-sm font-semibold">
+              Email pendaftar
+              <Input type="email" autoComplete="email" maxLength={254} required value={email}
+                onChange={(event) => setEmail(event.target.value)} />
+            </label>
+            <Button type="submit" disabled={!email.trim()}>
+              <KeyRound aria-hidden="true" /> Cari kode pendaftaran
+            </Button>
+          </form>
+        </DialogContent>
+      )}
+      {step === "whatsapp" && (
+        <DialogContent key="whatsapp" onCloseAutoFocus={restoreFocus}
+          className="max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-sm gap-0 overflow-y-auto rounded-3xl border-[#cda55e]/40 p-0 [&>button]:text-white [&>button]:ring-offset-[#172748]">
+          <DialogHeader className="items-center border-b border-[#cda55e]/40 bg-gradient-to-br from-[#14203a] to-[#263d68] px-5 py-6 text-center sm:text-center">
+            <div className="mb-2 grid size-12 place-items-center rounded-2xl border border-[#f2cf8c]/40 bg-white/10 text-[#f2cf8c]">
+              <ShieldCheck className="size-6" aria-hidden="true" />
+            </div>
+            <DialogTitle className="text-white">Verifikasi WhatsApp</DialogTitle>
+            <DialogDescription className="text-white/80">
+              Masukkan 4 digit terakhir nomor WhatsApp yang Anda gunakan saat mendaftar.
+            </DialogDescription>
+          </DialogHeader>
+          <RecoveryForm email={email} onBack={() => show("email")} onSelect={(token) => {
+            onSelect(token);
+            show(null);
+          }} />
+        </DialogContent>
+      )}
     </Dialog>
   );
 }
 
-function RecoveryForm({ onSelect }: { onSelect: (token: string) => void }) {
-  const [email, setEmail] = useState("");
+function RecoveryForm({ email, onBack, onSelect }: {
+  email: string;
+  onBack: () => void;
+  onSelect: (token: string) => void;
+}) {
   const [lastFour, setLastFour] = useState("");
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
 
-  const [step, setStep] = useState<"email" | "whatsapp">("email");
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => { input.current?.focus(); }, [step]);
-
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    if (step === "email") {
-      setEmail(email.trim());
-      setStep("whatsapp");
-      return;
-    }
     if (!/^\d{4}$/.test(lastFour)) return;
     setMatches(null);
     setProblem("");
@@ -84,35 +125,32 @@ function RecoveryForm({ onSelect }: { onSelect: (token: string) => void }) {
   }
 
   return (
-    <>
-      <form className="grid gap-3" onSubmit={search}>
-        {step === "email" ? (
-          <label className="grid gap-2 text-sm font-semibold">
-            Email pendaftar
-            <Input key="email" ref={input} type="email" autoComplete="email" maxLength={254} required value={email}
-              onChange={(event) => setEmail(event.target.value)} />
-          </label>
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2">
-              <span className="min-w-0 break-all text-sm">{email}</span>
-              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => {
-                setLastFour("");
-                clearResults();
-                setStep("email");
-              }}>Ubah email</Button>
-            </div>
-            <label className="grid gap-2 text-sm font-semibold">
-              4 digit terakhir nomor WhatsApp terdaftar
-              <Input key="whatsapp" ref={input} inputMode="numeric" autoComplete="off" maxLength={4}
-                pattern="[0-9]{4}" required disabled={busy} value={lastFour}
-                onChange={(event) => { setLastFour(event.target.value.replace(/\D/g, "")); clearResults(); }} />
-            </label>
-          </>
-        )}
-        <Button type="submit" disabled={busy || (step === "email" ? !email.trim() : lastFour.length !== 4)}>
-          {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <KeyRound aria-hidden="true" />}
-          {step === "email" ? "Cari kode pendaftaran" : busy ? "Memverifikasi…" : "Verifikasi WhatsApp"}
+    <div className="grid gap-4 p-5">
+      <form className="grid gap-4" onSubmit={search}>
+        <InputOTP
+          aria-label="4 digit terakhir nomor WhatsApp"
+          autoComplete="off"
+          inputMode="numeric"
+          maxLength={4}
+          pattern="^[0-9]*$"
+          pasteTransformer={(text) => text.replace(/\D/g, "")}
+          value={lastFour}
+          onChange={(value) => { setLastFour(value); clearResults(); }}
+          disabled={busy}
+          containerClassName="justify-center"
+        >
+          <InputOTPGroup className="gap-2 sm:gap-3">
+            {[0, 1, 2, 3].map((index) => (
+              <InputOTPSlot key={index} index={index} className="h-14 w-12 rounded-xl border bg-muted/30 text-xl font-bold tabular-nums shadow-none sm:w-14" />
+            ))}
+          </InputOTPGroup>
+        </InputOTP>
+        <Button type="submit" className="bg-[#172748] text-white hover:bg-[#263d68]" disabled={busy || lastFour.length !== 4}>
+          {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ShieldCheck aria-hidden="true" />}
+          {busy ? "Memverifikasi…" : "Verifikasi WhatsApp"}
+        </Button>
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onBack}>
+          <ArrowLeft aria-hidden="true" /> Ubah email
         </Button>
       </form>
       {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
@@ -135,6 +173,6 @@ function RecoveryForm({ onSelect }: { onSelect: (token: string) => void }) {
           ))}
         </ul>
       )}
-    </>
+    </div>
   );
 }
