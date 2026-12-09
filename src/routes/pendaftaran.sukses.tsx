@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { CheckCircle2, ArrowRight, Heart, FileUp, KeyRound, Copy, Check, Share2, CreditCard } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -13,6 +13,7 @@ type Search = {
   whatsapp?: string;
   kind?: "prestasi" | "ekonomi" | "umum" | "yatim";
   token?: string;
+  checkout?: boolean;
 };
 
 export const Route = createFileRoute("/pendaftaran/sukses")({
@@ -28,12 +29,21 @@ export const Route = createFileRoute("/pendaftaran/sukses")({
     whatsapp: typeof s.whatsapp === "string" ? s.whatsapp : undefined,
     kind: s.kind === "prestasi" || s.kind === "ekonomi" || s.kind === "umum" || s.kind === "yatim" ? s.kind : undefined,
     token: typeof s.token === "string" ? s.token : undefined,
+    checkout: s.checkout === true || s.checkout === "1" ? true : undefined,
   }),
   component: SuksesPage,
 });
 
 function SuksesPage() {
-  const { name, kind, token } = useSearch({ from: "/pendaftaran/sukses" });
+  const { name, kind, token, checkout } = useSearch({ from: "/pendaftaran/sukses" });
+  const navigate = useNavigate({ from: "/pendaftaran/sukses" });
+  const [autoCheckoutToken, setAutoCheckoutToken] = useState<string>();
+
+  useEffect(() => {
+    if (!checkout || !token) return;
+    setAutoCheckoutToken(token);
+    void navigate({ search: (previous) => ({ ...previous, checkout: undefined }), replace: true });
+  }, [checkout, token, navigate]);
   const [registration, setRegistration] = useState<{
     token: string;
     fastTrack: boolean;
@@ -165,9 +175,11 @@ function SuksesPage() {
             </div>
             {token && (
               <FastTrackCheckoutButton
+                key={token}
                 token={token}
+                autoOpen={token === autoCheckoutToken}
                 onPaid={markPaid}
-                label="Lanjutkan pembayaran"
+                label="Lakukan Pembayaran"
                 className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-soft hover:opacity-95 disabled:opacity-60"
               />
             )}

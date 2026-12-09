@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { PaymentIframeModal } from "@/components/PaymentIframeModal";
@@ -6,23 +6,27 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { supabase } from "@/integrations/supabase/client";
 import { kindFromToken } from "@/lib/token";
 
-export function FastTrackCheckoutButton({ token, onPaid, className, label = "Selesaikan Pembayaran" }: {
+export function FastTrackCheckoutButton({ token, onPaid, className, label = "Selesaikan Pembayaran", autoOpen = false }: {
   token: string;
   onPaid: () => void;
   className?: string;
   label?: string;
+  autoOpen?: boolean;
 }) {
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const autoOpened = useRef(false);
+  const opening = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const complete = useCallback(() => {
     setPaymentUrl(null);
     onPaid();
   }, [onPaid]);
 
-  async function openCheckout() {
+  const openCheckout = useCallback(async () => {
     const kind = kindFromToken(token);
-    if (!kind || loading) return;
+    if (!kind || opening.current) return;
+    opening.current = true;
     setLoading(true);
     try {
       const { data: result, error } = await supabase.functions.invoke("lookup-pendaftar", {
@@ -50,9 +54,16 @@ export function FastTrackCheckoutButton({ token, onPaid, className, label = "Sel
     } catch {
       toast.error("Halaman pembayaran belum bisa dibuka. Silakan coba lagi.");
     } finally {
+      opening.current = false;
       setLoading(false);
     }
-  }
+  }, [token, complete]);
+
+  useEffect(() => {
+    if (!autoOpen || autoOpened.current) return;
+    autoOpened.current = true;
+    void openCheckout();
+  }, [autoOpen, openCheckout]);
 
   return (
     <>

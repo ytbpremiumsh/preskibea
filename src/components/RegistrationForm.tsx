@@ -399,7 +399,7 @@ export function RegistrationForm({
       if (payload.address == null) payload.address = "-";
       payload.extra = extra;
 
-      const { token } = await submitRegistrationFn({ data: payload as any });
+      const { token, provider } = await submitRegistrationFn({ data: payload as any });
       if (!token) throw new Error("Kode pendaftaran belum tersedia.");
 
       // Fire-and-forget WA notification (include token)
@@ -424,10 +424,16 @@ export function RegistrationForm({
 
       toast.success("Pendaftaran berhasil dikirim!");
       
+      const checkout = registrationType === "fast_track" && (!provider || provider.toLowerCase() === "doku");
       try {
-        await navigate({ to: "/pendaftaran/sukses", search: { kind, token }, replace: true });
+        await navigate({
+          to: "/pendaftaran/sukses",
+          search: { kind, token, checkout: checkout || undefined },
+          replace: true,
+        });
       } catch {
         const search = new URLSearchParams({ kind, token });
+        if (checkout) search.set("checkout", "1");
         window.location.replace(`/pendaftaran/sukses?${search}`);
       }
     } catch (err) {

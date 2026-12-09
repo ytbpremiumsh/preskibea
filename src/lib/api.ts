@@ -56,10 +56,10 @@ export type SubmitRegistrationInput = {
   extra?: Record<string, unknown>;
 };
 
-export async function submitRegistration(
-  input: SubmitRegistrationInput,
-): Promise<{ token: string }> {
-  return invoke<{ token: string }>("submit-registration", input);
+type SubmitRegistrationResult = { token: string; provider?: string };
+
+export async function submitRegistration(input: SubmitRegistrationInput): Promise<SubmitRegistrationResult> {
+  return invoke<SubmitRegistrationResult>("submit-registration", input);
 }
 
 // Backwards-compat dengan signature lama (useServerFn-style `{ data }`)
