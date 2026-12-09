@@ -18,6 +18,7 @@ import {
   TrendChart,
   Breakdown,
   BottomNav,
+  type MobileTab,
   LoadingCards,
 } from "./components/MobileUI";
 import { SupportTickets } from "./components/SupportTickets";
@@ -53,7 +54,7 @@ import {
   View,
 } from "react-native";
 
-type Tab = "home" | "statistics" | "valid" | "participants" | "tickets";
+type Tab = MobileTab;
 type Registration = {
   id: string;
   full_name: string;
@@ -990,10 +991,7 @@ function Dashboard({ session, logout }: { session: Session; logout: () => void }
       <SafeAreaView style={s.page}>
         <ExpoStatusBar style="dark" />
         <SupportTickets client={supabase} />
-        <BottomNav tab={tab} onTab={setTab} onFilter={() => {
-          setTab("home");
-          setDateSheet(true);
-        }} />
+        <BottomNav tab={tab} onTab={setTab} />
       </SafeAreaView>
     );
   }
@@ -1165,7 +1163,7 @@ function Dashboard({ session, logout }: { session: Session; logout: () => void }
         filter={filter}
         firstDate={firstDate}
       />
-      <BottomNav tab={tab} onTab={setTab} onFilter={() => setDateSheet(true)} />
+      <BottomNav tab={tab} onTab={setTab} />
     </SafeAreaView>
   );
 }

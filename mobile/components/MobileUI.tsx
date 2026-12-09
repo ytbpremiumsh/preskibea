@@ -498,60 +498,42 @@ export function Breakdown({ rows }: { rows: { label: string; amount: number; col
     </View>
   );
 }
-export function BottomNav({
-  tab,
-  onTab,
-  onFilter,
-}: {
-  tab: string;
-  onTab: (tab: any) => void;
-  onFilter: () => void;
-}) {
-  const items = [
-    ["home", "home-outline", "Beranda"],
-    ["statistics", "stats-chart-outline", "Statistik"],
-    ["filter", "options", "Filter"],
-    ["valid", "shield-checkmark-outline", "Valid"],
-    ["participants", "people-outline", "Peserta"],
-    ["tickets", "chatbubbles-outline", "Tiket"],
-  ] as const;
+const mobileTabs = [
+  ["home", "home-outline", "Beranda"],
+  ["statistics", "stats-chart-outline", "Statistik"],
+  ["valid", "shield-checkmark-outline", "Valid"],
+  ["participants", "people-outline", "Peserta"],
+  ["tickets", "chatbubbles-outline", "Tiket"],
+] as const;
+
+export type MobileTab = (typeof mobileTabs)[number][0];
+
+export function BottomNav({ tab, onTab }: { tab: MobileTab; onTab: (tab: MobileTab) => void }) {
   return (
-    <View style={u.nav}>
-      {items.map(([key, icon, label]) =>
-        key === "filter" ? (
-          <Pressable
-            key={key}
-            accessibilityLabel="Buka filter tanggal"
-            accessibilityRole="button"
-            onPress={onFilter}
-            style={u.navCenter}
-          >
-            <LinearGradient colors={["#8B72FD", "#5B51DF"]} style={u.navFilter}>
-              <Ionicons name={icon} size={26} color="white" />
-            </LinearGradient>
-            <Text style={u.navCaption}>Filter</Text>
-          </Pressable>
-        ) : (
+    <View style={u.nav} accessibilityRole="tablist">
+      {mobileTabs.map(([key, icon, label]) => {
+        const selected = tab === key;
+        return (
           <Pressable
             key={key}
             accessibilityRole="tab"
-            accessibilityState={{ selected: tab === key }}
+            accessibilityState={{ selected }}
             onPress={() => onTab(key)}
             style={u.navItem}
           >
-            <Ionicons name={icon} size={22} color={tab === key ? theme.primary : "#A0A7B8"} />
-            <Text
-              style={[u.navCaption, tab === key && { color: theme.primary, fontWeight: "800" }]}
-            >
+            <View style={[u.navIcon, selected && u.navIconActive]}>
+              <Ionicons name={icon} size={21} color={selected ? theme.primary : "#68748B"} />
+            </View>
+            <Text numberOfLines={1} style={[u.navCaption, selected && u.navCaptionActive]}>
               {label}
             </Text>
-            {tab === key && <View style={u.navActiveDot} />}
           </Pressable>
-        ),
-      )}
+        );
+      })}
     </View>
   );
 }
+
 export function LoadingCards() {
   return (
     <View accessibilityLabel="Memuat data" style={{ gap: 14, marginTop: 12 }}>
@@ -761,24 +743,9 @@ const u = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#ECECF5",
   },
-  navItem: { flex: 1, height: 65, alignItems: "center", justifyContent: "center", gap: 5 },
-  navCaption: { fontSize: 9, color: "#949CAF", fontWeight: "600" },
-  navCenter: { flex: 1, alignItems: "center", gap: 5, marginTop: -22 },
-  navFilter: {
-    width: 51,
-    height: 51,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 4,
-    borderColor: "white",
-  },
-  navActiveDot: {
-    position: "absolute",
-    bottom: 1,
-    width: 4,
-    height: 4,
-    borderRadius: 3,
-    backgroundColor: theme.primary,
-  },
+  navItem: { flex: 1, minWidth: 0, height: 66, alignItems: "center", justifyContent: "center", gap: 3 },
+  navIcon: { width: 42, height: 32, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  navIconActive: { backgroundColor: "#EFECFF" },
+  navCaption: { fontSize: 10, color: "#59677F", fontWeight: "600" },
+  navCaptionActive: { color: theme.primary, fontWeight: "800" },
 });
