@@ -6,10 +6,18 @@ import { toast } from "sonner";
 import { ReportThread } from "@/components/ReportThread";
 import { reportRequest, reportStage, type ParticipantReport } from "@/lib/reports";
 
-export function ParticipantReports({ token }: { token: string }) {
+export function ParticipantReports({
+  token,
+  initialReports,
+  compact = false,
+}: {
+  token: string;
+  initialReports?: ParticipantReport[];
+  compact?: boolean;
+}) {
   const [filter, setFilter] = useState<"all" | "new" | "progress" | "resolved">("all");
-  const [reports, setReports] = useState<ParticipantReport[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [reports, setReports] = useState<ParticipantReport[]>(initialReports ?? []);
+  const [loading, setLoading] = useState(!initialReports);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [subject, setSubject] = useState("");
@@ -31,8 +39,8 @@ export function ParticipantReports({ token }: { token: string }) {
     }
   }, [token]);
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!initialReports) void load();
+  }, [initialReports, load]);
   useEffect(() => {
     if (!file) {
       setPreview("");
@@ -79,7 +87,7 @@ export function ParticipantReports({ token }: { token: string }) {
     }
   };
   return (
-    <section id="laporan-kendala" className="border-t pt-8">
+    <section id={compact ? undefined : "laporan-kendala"} className={compact ? "border-t pt-3" : "border-t pt-8"}>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <MessageSquare className="text-primary" />
@@ -90,8 +98,8 @@ export function ParticipantReports({ token }: { token: string }) {
           Muat ulang
         </Button>
       </div>
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-        <form
+      <div className={compact ? "grid min-w-0 gap-4" : "grid items-start gap-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]"}>
+        {(!compact || !hasActive) && <form
           onSubmit={submit}
           className="space-y-4 rounded-2xl border bg-card p-5 shadow-sm md:p-6"
         >
@@ -177,7 +185,7 @@ export function ParticipantReports({ token }: { token: string }) {
           <Button type="submit" disabled={hasActive || sending || !subject.trim() || !message.trim()}>
             {sending ? <Loader2 className="animate-spin" /> : <Send />}Kirim laporan
           </Button>
-        </form>
+        </form>}
         <div className="min-w-0 space-y-4 rounded-2xl border bg-muted/30 p-5 md:p-6">
           <h3 className="font-semibold">
             Riwayat laporan <span className="text-muted-foreground">({reports.length})</span>
