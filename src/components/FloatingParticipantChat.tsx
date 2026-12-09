@@ -2,6 +2,7 @@ import { FastTrackCheckoutButton } from "@/components/FastTrackCheckoutButton";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Bell, Headset, Loader2, ShieldCheck } from "lucide-react";
 import { ParticipantReports } from "@/components/ParticipantReports";
+import { RegistrationCodeRecovery } from "@/components/RegistrationCodeRecovery";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -236,29 +237,37 @@ function ParticipantCodeForm({ onVerified }: { onVerified: (participant: Verifie
   }
 
   return (
-    <form onSubmit={verify} className="grid gap-3 rounded-2xl border bg-card p-4">
-      <label className="grid gap-2 text-sm font-medium">
-        Kode Pendaftaran
-        <Input
-          value={code}
-          onChange={(event) => {
-            setCode(event.target.value);
-            setError("");
-          }}
-          placeholder="PK-PRE-7F3K9D"
-          maxLength={128}
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          disabled={busy}
-          required
-        />
-      </label>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <Button type="submit" disabled={busy || !code.trim()}>
-        {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-        {busy ? "Memverifikasi…" : "Verifikasi kode"}
-      </Button>
-    </form>
+    <div className="rounded-2xl border bg-card p-4">
+      <form onSubmit={verify} className="grid gap-3">
+        <label className="grid gap-2 text-sm font-medium">
+          Kode Pendaftaran
+          <Input
+            value={code}
+            onChange={(event) => {
+              setCode(event.target.value);
+              setError("");
+            }}
+            placeholder="PK-PRE-7F3K9D"
+            maxLength={128}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            disabled={busy}
+            required
+          />
+        </label>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <Button type="submit" disabled={busy || !code.trim()}>
+          {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+          {busy ? "Memverifikasi…" : "Verifikasi kode"}
+        </Button>
+      </form>
+      {!busy && (
+        <RegistrationCodeRecovery onSelect={(token) => {
+          setCode(token);
+          setError("");
+        }} />
+      )}
+    </div>
   );
 }
