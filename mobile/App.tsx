@@ -20,6 +20,8 @@ import {
   BottomNav,
   LoadingCards,
 } from "./components/MobileUI";
+import { SupportTickets } from "./components/SupportTickets";
+import { RevenueHistory } from "./components/RevenueHistory";
 import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -51,7 +53,7 @@ import {
   View,
 } from "react-native";
 
-type Tab = "home" | "statistics" | "valid" | "participants";
+type Tab = "home" | "statistics" | "valid" | "participants" | "tickets";
 type Registration = {
   id: string;
   full_name: string;
@@ -899,6 +901,7 @@ function Dashboard({ session, logout }: { session: Session; logout: () => void }
               bg="#E5F8F0"
             />
           </View>
+          <RevenueHistory client={supabase} refreshedAt={lastSync} />
           <View style={s.card}>
             <Text style={s.cardTitle}>Komposisi pendapatan</Text>
             <Text style={s.cardSub}>Berdasarkan kategori peserta</Text>
@@ -982,6 +985,18 @@ function Dashboard({ session, logout }: { session: Session; logout: () => void }
       </>
     );
   };
+  if (tab === "tickets") {
+    return (
+      <SafeAreaView style={s.page}>
+        <ExpoStatusBar style="dark" />
+        <SupportTickets client={supabase} />
+        <BottomNav tab={tab} onTab={setTab} onFilter={() => {
+          setTab("home");
+          setDateSheet(true);
+        }} />
+      </SafeAreaView>
+    );
+  }
   return (
     <SafeAreaView style={s.page}>
       <ExpoStatusBar style="dark" />

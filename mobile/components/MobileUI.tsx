@@ -198,6 +198,7 @@ export function FilterBar({
   const presets = [
     ["all", "Semua Hari"],
     ["day", "Hari ini"],
+    ["yesterday", "Kemarin"],
     ["week", "Minggu ini"],
     ["month", "Bulan ini"],
   ] as const;
@@ -512,6 +513,7 @@ export function BottomNav({
     ["filter", "options", "Filter"],
     ["valid", "shield-checkmark-outline", "Valid"],
     ["participants", "people-outline", "Peserta"],
+    ["tickets", "chatbubbles-outline", "Tiket"],
   ] as const;
   return (
     <View style={u.nav}>

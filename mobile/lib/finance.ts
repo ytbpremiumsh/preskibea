@@ -1,4 +1,4 @@
-export type Period = "day" | "week" | "month";
+export type Period = "day" | "yesterday" | "week" | "month";
 export const PAID_STATUSES = [
   "paid",
   "success",
@@ -18,6 +18,10 @@ export function periodRange(period: Period, now = new Date()) {
   const midnight = new Date(`${jakartaDay(now)}T00:00:00+07:00`).getTime();
   let start = midnight,
     end = midnight + DAY;
+  if (period === "yesterday") {
+    start -= DAY;
+    end -= DAY;
+  }
   if (period === "week") {
     const weekday = new Date(midnight + WIB).getUTCDay() || 7;
     start -= (weekday - 1) * DAY;
@@ -44,11 +48,11 @@ export function chartPoints(
   now = new Date(),
 ) {
   const { start, end } = periodRange(period, now);
-  const step = period === "day" ? 3 * 3_600_000 : DAY;
+  const step = (period === "day" || period === "yesterday") ? 3 * 3_600_000 : DAY;
   const count = Math.round((end.getTime() - start.getTime()) / step);
   const points = Array.from({ length: count }, (_, i) => ({
     label:
-      period === "day"
+      period === "day" || period === "yesterday"
         ? String(i * 3).padStart(2, "0")
         : String(new Date(start.getTime() + i * step + WIB).getUTCDate()),
     total: 0,
@@ -133,8 +137,8 @@ export function selectionPoints(
   }
   const days = Math.round((end.getTime() - start.getTime()) / DAY);
   if (days <= 31) {
-    const period = filter.period === "day" ? "day" : null;
-    if (period) return chartPoints(selected, "day", now);
+    const period = filter.period === "day" || filter.period === "yesterday" ? filter.period : null;
+    if (period) return chartPoints(selected, period, now);
     const pts = Array.from({ length: Math.max(days, 1) }, (_, i) => ({
       label: new Date(start.getTime() + i * DAY).toLocaleDateString("id-ID", {
         day: "numeric",
@@ -172,4 +176,46 @@ export function selectionPoints(
     if (pts[index]) pts[index].total += Number(p.amount) || 0;
   }
   return pts;
+}
+
+export type RevenueUnit = "day" | "week" | "month";
+
+export function revenuePeriods(unit: RevenueUnit, now = new Date()) {
+  const { start, end } = periodRange(unit, now);
+  const count = unit === "day" ? 14 : unit === "week" ? 8 : 6;
+  const [y, m] = jakartaDay(start).split("-").map(Number);
+  const boundary = (offset: number) => unit === "month"
+    ? new Date(Date.UTC(y, m - 1 + offset, 1) - WIB)
+    : new Date(start.getTime() + offset * (unit === "week" ? 7 : 1) * DAY);
+  return Array.from({ length: count + 1 }, (_, i) => {
+    // The first bucket is used to compare the oldest visible period.
+    const offset = i - count;
+    const from = boundary(offset);
+    return {
+      start: from,
+      end: offset === 0 ? end : boundary(offset + 1),
+      label: from.toLocaleDateString("id-ID", {
+        timeZone: "Asia/Jakarta",
+        month: "short",
+        ...(unit === "month" ? { year: "numeric" } : { day: "numeric" }),
+      }),
+    };
+  });
+}
+
+export function revenueChanges(
+  periods: ReturnType<typeof revenuePeriods>,
+  payments: { amount: number; created_at: string }[],
+) {
+  const totals = periods.map(() => 0);
+  for (const payment of payments) {
+    const time = Date.parse(payment.created_at);
+    const index = periods.findIndex((period) => time >= +period.start && time < +period.end);
+    if (index >= 0) totals[index] += Number(payment.amount) || 0;
+  }
+  return periods.slice(1).map((period, i) => ({
+    ...period,
+    total: totals[i + 1],
+    change: totals[i + 1] - totals[i],
+  }));
 }

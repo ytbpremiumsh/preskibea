@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // @ts-ignore Node's type stripping resolves this source extension directly.
-import { periodRange, inPeriod, chartPoints } from "./finance.ts";
+import { periodRange, inPeriod, chartPoints, revenuePeriods, revenueChanges } from "./finance.ts";
 test("month boundaries use WIB even when the phone uses UTC", () => {
   const now = new Date("2026-10-01T00:01:00+07:00");
   const range = periodRange("month", now);
@@ -103,4 +103,26 @@ test("very long history aggregates by year with no lost income", async () => {
     points.reduce((s, p) => s + p.total, 0),
     300,
   );
+});
+
+test("yesterday stops at today's WIB midnight", () => {
+  const now = new Date("2026-12-09T03:00:00Z");
+  assert.equal(inPeriod("2026-12-07T17:00:00Z", "yesterday", now), true);
+  assert.equal(inPeriod("2026-12-08T16:59:59Z", "yesterday", now), true);
+  assert.equal(inPeriod("2026-12-08T17:00:00Z", "yesterday", now), false);
+});
+
+test("revenue trends compare adjacent periods across WIB month and week boundaries", () => {
+  const now = new Date("2026-12-07T00:00:00+07:00");
+  const payments = [
+    { amount: 12, created_at: "2026-11-30T16:59:59Z" },
+    { amount: 30, created_at: "2026-11-30T17:00:00Z" },
+    { amount: 25, created_at: "2026-12-06T17:00:00Z" },
+  ];
+  const month = revenueChanges(revenuePeriods("month", now), payments).at(-1);
+  assert.equal(month?.total, 55);
+  assert.equal(month?.change, 43);
+  const week = revenueChanges(revenuePeriods("week", now), payments).at(-1);
+  assert.equal(week?.total, 25);
+  assert.equal(week?.change, -17);
 });
