@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { KeyRound, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -19,7 +19,7 @@ export function RegistrationCodeRecovery({ onSelect }: { onSelect: (token: strin
       <DialogContent className="max-h-[85dvh] w-[calc(100%_-_2rem)] overflow-y-auto rounded-2xl">
         <DialogHeader>
           <DialogTitle>Lupa Kode Pendaftaran</DialogTitle>
-          <DialogDescription>Masukkan email dan 4 digit terakhir nomor WhatsApp yang digunakan saat mendaftar.</DialogDescription>
+          <DialogDescription>Gunakan email dan nomor WhatsApp yang terdaftar untuk menemukan kode Anda.</DialogDescription>
         </DialogHeader>
         {open && <RecoveryForm onSelect={(token) => {
           onSelect(token);
@@ -37,9 +37,19 @@ function RecoveryForm({ onSelect }: { onSelect: (token: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
 
+  const [step, setStep] = useState<"email" | "whatsapp">("email");
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { input.current?.focus(); }, [step]);
+
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !/^\d{4}$/.test(lastFour)) return;
+    if (busy) return;
+    if (step === "email") {
+      setEmail(email.trim());
+      setStep("whatsapp");
+      return;
+    }
+    if (!/^\d{4}$/.test(lastFour)) return;
     setMatches(null);
     setProblem("");
     setBusy(true);
@@ -76,19 +86,33 @@ function RecoveryForm({ onSelect }: { onSelect: (token: string) => void }) {
   return (
     <>
       <form className="grid gap-3" onSubmit={search}>
-        <label className="grid gap-2 text-sm font-semibold">
-          Email pendaftar
-          <Input type="email" autoComplete="email" maxLength={254} required disabled={busy} value={email}
-            onChange={(event) => { setEmail(event.target.value); clearResults(); }} />
-        </label>
-        <label className="grid gap-2 text-sm font-semibold">
-          4 digit terakhir WhatsApp
-          <Input inputMode="numeric" autoComplete="off" maxLength={4} pattern="[0-9]{4}" required disabled={busy}
-            value={lastFour} onChange={(event) => { setLastFour(event.target.value.replace(/\D/g, "")); clearResults(); }} />
-        </label>
-        <Button type="submit" disabled={busy || !email.trim() || lastFour.length !== 4}>
+        {step === "email" ? (
+          <label className="grid gap-2 text-sm font-semibold">
+            Email pendaftar
+            <Input key="email" ref={input} type="email" autoComplete="email" maxLength={254} required value={email}
+              onChange={(event) => setEmail(event.target.value)} />
+          </label>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2">
+              <span className="min-w-0 break-all text-sm">{email}</span>
+              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => {
+                setLastFour("");
+                clearResults();
+                setStep("email");
+              }}>Ubah email</Button>
+            </div>
+            <label className="grid gap-2 text-sm font-semibold">
+              4 digit terakhir nomor WhatsApp terdaftar
+              <Input key="whatsapp" ref={input} inputMode="numeric" autoComplete="off" maxLength={4}
+                pattern="[0-9]{4}" required disabled={busy} value={lastFour}
+                onChange={(event) => { setLastFour(event.target.value.replace(/\D/g, "")); clearResults(); }} />
+            </label>
+          </>
+        )}
+        <Button type="submit" disabled={busy || (step === "email" ? !email.trim() : lastFour.length !== 4)}>
           {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <KeyRound aria-hidden="true" />}
-          {busy ? "Mencari…" : "Cari kode pendaftaran"}
+          {step === "email" ? "Cari kode pendaftaran" : busy ? "Memverifikasi…" : "Verifikasi WhatsApp"}
         </Button>
       </form>
       {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
