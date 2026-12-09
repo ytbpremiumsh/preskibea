@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Clock, Copy, KeyRound, Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,36 @@ type Match = {
   kind?: RegKind;
 };
 
+function resultOrder(first: Match, second: Match) {
+  const validFirst = Number(second.valid) - Number(first.valid);
+  if (validFirst) return validFirst;
+  const timestamp = (value?: string | null) => {
+    const time = value ? Date.parse(value) : NaN;
+    return Number.isFinite(time) ? time : Number.MIN_SAFE_INTEGER;
+  };
+  return timestamp(second.created_at) - timestamp(first.created_at);
+}
+
+async function withRegistrationDetails(item: Match): Promise<Match> {
+  if (item.created_at && item.tier) return item;
+  try {
+    // Older recovery deployments omit metadata. Look it up using only
+    // the code returned after successful WhatsApp verification.
+    const { data, error } = await supabase.functions.invoke("cek-status-pendaftar", {
+      body: { token: item.token },
+    });
+    if (error || !data?.ok || !data.data) return item;
+    const status = data.data;
+    return {
+      ...item,
+      created_at: item.created_at ?? status.created_at,
+      tier: item.tier ?? (!status.fast_track ? "regular" : status.extra?.fast_track_type === "premium" ? "premium" : "standard"),
+    };
+  } catch {
+    return item;
+  }
+}
+
 const registrationTime = new Intl.DateTimeFormat("id-ID", {
   day: "numeric",
   month: "short",
@@ -45,10 +75,9 @@ async function copyCode(token: string) {
 
 type Step = "email" | "whatsapp" | null;
 
-export function RegistrationCodeRecovery({ onSelect, triggerLabel = "Lupa Kode Pendaftaran?", preferredKind }: {
+export function RegistrationCodeRecovery({ onSelect, triggerLabel = "Lupa Kode Pendaftaran?" }: {
   onSelect: (token: string) => void;
   triggerLabel?: string;
-  preferredKind?: RegKind;
 }) {
   const [step, setStep] = useState<Step>(null);
   const [email, setEmail] = useState("");
@@ -110,7 +139,7 @@ export function RegistrationCodeRecovery({ onSelect, triggerLabel = "Lupa Kode P
               Masukkan 4 digit terakhir nomor WhatsApp yang Anda gunakan saat mendaftar.
             </DialogDescription>
           </DialogHeader>
-          <RecoveryForm email={email} preferredKind={preferredKind} onBack={() => show("email")} onSelect={(token) => {
+          <RecoveryForm email={email} onBack={() => show("email")} onSelect={(token) => {
             onSelect(token);
             show(null);
           }} />
@@ -120,9 +149,8 @@ export function RegistrationCodeRecovery({ onSelect, triggerLabel = "Lupa Kode P
   );
 }
 
-function RecoveryForm({ email, preferredKind, onBack, onSelect }: {
+function RecoveryForm({ email, onBack, onSelect }: {
   email: string;
-  preferredKind?: RegKind;
   onBack: () => void;
   onSelect: (token: string) => void;
 }) {
@@ -130,11 +158,15 @@ function RecoveryForm({ email, preferredKind, onBack, onSelect }: {
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const activeSearch = useRef<AbortController | null>(null);
+  useEffect(() => () => activeSearch.current?.abort(), []);
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     if (!/^\d{4}$/.test(lastFour)) return;
+    const request = new AbortController();
+    activeSearch.current = request;
     setMatches(null);
     setProblem("");
     setBusy(true);
@@ -142,6 +174,7 @@ function RecoveryForm({ email, preferredKind, onBack, onSelect }: {
       const { data, error } = await supabase.functions.invoke("cek-status-pendaftar", {
         body: { action: "recover", email: email.trim(), whatsapp_last_four: lastFour },
       });
+      if (request.signal.aborted) return;
       if (error) {
         const response = (error as { context?: Response }).context;
         if (response?.status === 429) {
@@ -155,11 +188,19 @@ function RecoveryForm({ email, preferredKind, onBack, onSelect }: {
         }
       }
       if (error || !data?.ok || !Array.isArray(data.matches)) throw new Error();
-      setMatches(data.matches);
+      const results: Match[] = data.matches;
+      setMatches(results);
+      for (let offset = 0; offset < results.length && !request.signal.aborted; offset += 4) {
+        const batch = results.slice(offset, offset + 4);
+        if (batch.every((item) => item.created_at && item.tier)) continue;
+        const details = await Promise.all(batch.map(withRegistrationDetails));
+        if (request.signal.aborted) return;
+        setMatches((current) => current?.map((item, index) => details[index - offset] ?? item) ?? null);
+      }
     } catch {
-      setProblem("Pencarian belum berhasil. Silakan coba lagi.");
+      if (!request.signal.aborted) setProblem("Pencarian belum berhasil. Silakan coba lagi.");
     } finally {
-      setBusy(false);
+      if (!request.signal.aborted) setBusy(false);
     }
   }
 
@@ -169,12 +210,7 @@ function RecoveryForm({ email, preferredKind, onBack, onSelect }: {
   }
 
   const paid = (item: Match) => (item.tier === "standard" || item.tier === "premium") && item.valid;
-  const belongsToCategory = (item: Match) =>
-    preferredKind && (item.kind ?? kindFromToken(item.token)) === preferredKind;
-  const ordered = matches?.slice().sort((first, second) =>
-    Number(Boolean(belongsToCategory(second))) - Number(Boolean(belongsToCategory(first))) ||
-    Number(paid(second)) - Number(paid(first)),
-  );
+  const ordered = matches?.slice().sort(resultOrder);
 
   return (
     <div className="grid gap-4 p-5">
@@ -207,19 +243,23 @@ function RecoveryForm({ email, preferredKind, onBack, onSelect }: {
       </form>
       {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
       {matches?.length === 0 && <p role="status" className="text-sm text-muted-foreground">Tidak ada pendaftaran yang cocok. Periksa kembali email dan digit WhatsApp Anda.</p>}
+      {busy && matches?.some((item) => !item.created_at) && (
+        <p role="status" className="text-xs text-muted-foreground">Memuat tanggal pendaftaran…</p>
+      )}
       {matches && matches.length > 0 && (
         <ul aria-label="Pendaftaran yang ditemukan" className="space-y-2">
           {ordered?.map((item) => {
             const tier = item.tier && tierBadges[item.tier];
+            const category = item.kind ?? kindFromToken(item.token);
             const registeredAt = item.created_at ? new Date(item.created_at) : null;
             return (
               <li key={item.token} className="space-y-3 rounded-xl border bg-card p-3 sm:p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="min-w-0 break-words font-semibold">{item.name}</span>
                   <div className="flex flex-wrap gap-1.5">
-                    {item.kind && (
+                    {category && (
                       <span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
-                        Beasiswa {kindLabel(item.kind)}
+                        Beasiswa {kindLabel(category)}
                       </span>
                     )}
                     {tier && (

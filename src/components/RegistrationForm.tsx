@@ -480,7 +480,7 @@ export function RegistrationForm({
         <p className="text-sm text-muted-foreground">
           Verifikasi email dan 4 digit terakhir nomor WhatsApp untuk menemukan kode pendaftaran Anda.
         </p>
-        <RegistrationCodeRecovery triggerLabel="Verifikasi dan lanjutkan" preferredKind={kind} onSelect={(token) => {
+        <RegistrationCodeRecovery triggerLabel="Verifikasi dan lanjutkan" onSelect={(token) => {
           try {
             localStorage.setItem(PARTICIPANT_SESSION_KEY, token);
             void navigate({ to: "/peserta", replace: true });
