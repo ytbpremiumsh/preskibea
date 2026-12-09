@@ -28,8 +28,12 @@ export function RegistrationCodeRecovery({ onSelect }: { onSelect: (token: strin
   return (
     <Dialog open={step !== null} onOpenChange={(open) => show(open ? "email" : null)}>
       <DialogTrigger asChild>
-        <Button type="button" variant="link" className="mt-2 h-auto px-0 py-2">
-          Lupa Kode Pendaftaran?
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-3 h-11 w-full border-amber-200 bg-amber-50 font-semibold text-amber-950 hover:border-amber-300 hover:bg-amber-100 hover:text-amber-950"
+        >
+          <KeyRound aria-hidden="true" /> Lupa Kode Pendaftaran?
         </Button>
       </DialogTrigger>
       {step === "email" && (
