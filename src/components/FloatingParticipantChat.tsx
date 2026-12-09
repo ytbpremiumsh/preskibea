@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Loader2, MessageCircle } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Bell, Headset, Loader2, ShieldCheck } from "lucide-react";
 import { ParticipantReports } from "@/components/ParticipantReports";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,33 +16,128 @@ import { isValidToken, normalizeToken } from "@/lib/token";
 
 type VerifiedParticipant = { token: string; reports: ParticipantReport[] };
 
+function adminReplyIds(reports: ParticipantReport[]) {
+  return reports.flatMap((report) =>
+    (report.messages ?? []).filter((entry) => entry.sender === "admin")
+      .map((entry) => `${report.id}:${entry.id}`),
+  );
+}
+
 export function FloatingParticipantChat() {
   const [open, setOpen] = useState(false);
+  const [participant, setParticipant] = useState<VerifiedParticipant | null>(null);
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  const token = participant?.token;
+  const replies = participant ? adminReplyIds(participant.reports) : [];
+  const unread = replies.filter((id) => !seen.has(id)).length;
+
+  useEffect(() => {
+    if (!token || open) return;
+    let active = true;
+    let checking = false;
+    const refresh = async () => {
+      if (!active || checking || document.visibilityState !== "visible") return;
+      checking = true;
+      try {
+        const result = await reportRequest({ action: "list", token });
+        if (active) {
+          setParticipant((current) => current?.token === token
+            ? { token, reports: result.reports ?? [] }
+            : current);
+        }
+      } catch {
+        // The badge keeps the last successful count until the next refresh.
+      } finally {
+        checking = false;
+      }
+    };
+    const timer = window.setInterval(() => void refresh(), 30_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [open, token]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="fixed bottom-[max(5rem,calc(env(safe-area-inset-bottom)+1rem))] right-4 z-40 rounded-full shadow-lg sm:bottom-6 sm:right-6">
-          <MessageCircle aria-hidden="true" />
+        <Button
+          aria-label={unread ? `Chat Bantuan, ${unread} balasan baru` : undefined}
+          className="fixed bottom-[max(5rem,calc(env(safe-area-inset-bottom)+1rem))] right-4 z-40 h-12 gap-2 rounded-full border border-[#cda55e]/60 bg-[#172748] px-4 text-white shadow-[0_8px_28px_#17274855] hover:bg-[#243961] sm:bottom-6 sm:right-6"
+        >
+          <Headset className="text-[#f2cf8c]" aria-hidden="true" />
           Chat Bantuan
+          {unread > 0 && (
+            <span aria-hidden="true" className="absolute -right-1 -top-1 min-w-5 rounded-full bg-[#f2cf8c] px-1 text-center text-xs font-bold leading-5 text-[#172748]">
+              {unread > 99 ? "99+" : unread}
+            </span>
+          )}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85dvh] w-[calc(100%_-_2rem)] overflow-y-auto rounded-2xl p-4 sm:inset-auto sm:bottom-6 sm:right-6 sm:max-w-md sm:translate-x-0 sm:translate-y-0 sm:p-5">
-        <DialogHeader className="pr-6 text-left">
-          <DialogTitle>Chat Bantuan Peserta</DialogTitle>
-          <DialogDescription>
-            Laporan dan balasan juga tersedia di Dashboard Peserta.
-          </DialogDescription>
+      <DialogContent className="flex max-h-[85dvh] w-[calc(100%_-_2rem)] flex-col gap-0 overflow-hidden rounded-3xl border-[#cda55e]/40 bg-background p-0 shadow-2xl sm:inset-auto sm:bottom-6 sm:right-6 sm:max-w-md sm:translate-x-0 sm:translate-y-0 [&>button]:text-white [&>button]:ring-offset-[#172748]">
+        <DialogHeader className="shrink-0 border-b border-[#cda55e]/40 bg-gradient-to-br from-[#14203a] to-[#263d68] px-5 py-5 pr-11 text-left">
+          <div className="flex items-center gap-3">
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-[#f2cf8c]/40 bg-white/10 text-[#f2cf8c]">
+              <Headset className="size-5" aria-hidden="true" />
+            </span>
+            <div className="space-y-1">
+              <DialogTitle className="text-base text-white">Chat Bantuan Peserta</DialogTitle>
+              <DialogDescription className="text-xs text-white/80">
+                Terhubung dengan tiket di Dashboard Peserta.
+              </DialogDescription>
+            </div>
+          </div>
         </DialogHeader>
-        {open && <ParticipantChatSession />}
+        <div className="min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5">
+          {open && (participant ? (
+            <div className="min-w-0 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/35 px-3 py-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  <ShieldCheck className="size-4 text-emerald-600" aria-hidden="true" />
+                  Kode terverifikasi
+                </span>
+                <Button type="button" variant="ghost" size="sm" onClick={() => {
+                  setParticipant(null);
+                  setSeen(new Set());
+                }}>
+                  Ganti kode
+                </Button>
+              </div>
+              {unread > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#cda55e]/50 bg-[#fff5e0] px-3 py-2 text-[#493315]">
+                  <span role="status" className="inline-flex items-center gap-1.5 text-sm font-semibold">
+                    <Bell className="size-4" aria-hidden="true" /> {unread} balasan baru
+                  </span>
+                  <button type="button" className="text-xs font-semibold underline" onClick={() => setSeen(new Set(replies))}>
+                    Tandai dibaca
+                  </button>
+                </div>
+              )}
+              <ParticipantReports
+                token={participant.token}
+                initialReports={participant.reports}
+                onReportsLoaded={(reports) => setParticipant((current) =>
+                  current?.token === participant.token ? { ...current, reports } : current,
+                )}
+                compact
+              />
+            </div>
+          ) : (
+            <ParticipantCodeForm onVerified={(verified) => {
+              setSeen(new Set());
+              setParticipant(verified);
+            }} />
+          ))}
+        </div>
       </DialogContent>
     </Dialog>
   );
 }
 
-function ParticipantChatSession() {
+function ParticipantCodeForm({ onVerified }: { onVerified: (participant: VerifiedParticipant) => void }) {
   const [code, setCode] = useState("");
-  const [participant, setParticipant] = useState<VerifiedParticipant | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -54,13 +149,11 @@ function ParticipantChatSession() {
       setError("Format kode pendaftaran tidak valid. Contoh: PK-PRE-7F3K9D.");
       return;
     }
-
     setBusy(true);
     setError("");
     try {
       const result = await reportRequest({ action: "list", token });
-      setParticipant({ token, reports: result.reports ?? [] });
-      setCode("");
+      onVerified({ token, reports: result.reports ?? [] });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Kode belum dapat diverifikasi.");
     } finally {
@@ -68,22 +161,8 @@ function ParticipantChatSession() {
     }
   }
 
-  if (participant) {
-    return (
-      <div className="min-w-0 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span role="status" className="text-sm text-muted-foreground">Kode terverifikasi</span>
-          <Button type="button" variant="outline" size="sm" onClick={() => setParticipant(null)}>
-            Ganti kode
-          </Button>
-        </div>
-        <ParticipantReports token={participant.token} initialReports={participant.reports} compact />
-      </div>
-    );
-  }
-
   return (
-    <form onSubmit={verify} className="grid gap-3">
+    <form onSubmit={verify} className="grid gap-3 rounded-2xl border bg-card p-4">
       <label className="grid gap-2 text-sm font-medium">
         Kode Pendaftaran
         <Input

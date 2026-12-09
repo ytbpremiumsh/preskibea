@@ -9,10 +9,12 @@ import { reportRequest, reportStage, type ParticipantReport } from "@/lib/report
 export function ParticipantReports({
   token,
   initialReports,
+  onReportsLoaded,
   compact = false,
 }: {
   token: string;
   initialReports?: ParticipantReport[];
+  onReportsLoaded?: (reports: ParticipantReport[]) => void;
   compact?: boolean;
 }) {
   const [filter, setFilter] = useState<"all" | "new" | "progress" | "resolved">("all");
@@ -31,13 +33,15 @@ export function ParticipantReports({
     setError("");
     try {
       const result = await reportRequest({ action: "list", token });
-      setReports(result.reports || []);
+      const updated = result.reports ?? [];
+      setReports(updated);
+      onReportsLoaded?.(updated);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal memuat laporan.");
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, onReportsLoaded]);
   useEffect(() => {
     if (!initialReports) void load();
   }, [initialReports, load]);
@@ -87,11 +91,11 @@ export function ParticipantReports({
     }
   };
   return (
-    <section id={compact ? undefined : "laporan-kendala"} className={compact ? "border-t pt-3" : "border-t pt-8"}>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <section id={compact ? undefined : "laporan-kendala"} className={compact ? "pt-1" : "border-t pt-8"}>
+      <div className={compact ? "mb-3 flex flex-wrap items-center justify-between gap-2" : "mb-6 flex flex-wrap items-center justify-between gap-3"}>
         <div className="flex items-center gap-3">
           <MessageSquare className="text-primary" />
-          <h2 className="text-xl font-bold">Laporan Kendala</h2>
+          <h2 className={compact ? "text-sm font-bold" : "text-xl font-bold"}>Laporan Kendala</h2>
         </div>
         <Button variant="outline" size="sm" disabled={loading} onClick={() => void load()}>
           <RefreshCw className={loading ? "animate-spin" : ""} />
@@ -186,7 +190,7 @@ export function ParticipantReports({
             {sending ? <Loader2 className="animate-spin" /> : <Send />}Kirim laporan
           </Button>
         </form>}
-        <div className="min-w-0 space-y-4 rounded-2xl border bg-muted/30 p-5 md:p-6">
+        <div className={compact ? "min-w-0 space-y-3 rounded-2xl border bg-muted/30 p-3" : "min-w-0 space-y-4 rounded-2xl border bg-muted/30 p-5 md:p-6"}>
           <h3 className="font-semibold">
             Riwayat laporan <span className="text-muted-foreground">({reports.length})</span>
           </h3>
@@ -232,7 +236,7 @@ export function ParticipantReports({
             reports
               .filter((r) => filter === "all" || reportStage(r) === filter)
               .map((report) => (
-                <article key={report.id} className="rounded-2xl border bg-background p-5 shadow-sm">
+                <article key={report.id} className={compact ? "rounded-xl border bg-background p-3" : "rounded-2xl border bg-background p-5 shadow-sm"}>
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <h4 className="min-w-0 break-words font-semibold">{report.subject}</h4>
                     <span
