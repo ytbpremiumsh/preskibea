@@ -1,5 +1,6 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { Bell, Headset, Loader2, ShieldCheck } from "lucide-react";
+import { ArrowRight, Bell, Headset, Loader2, ShieldCheck } from "lucide-react";
 import { ParticipantReports } from "@/components/ParticipantReports";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { reportRequest, type ParticipantReport } from "@/lib/reports";
+import { supabase } from "@/integrations/supabase/client";
 import { isValidToken, normalizeToken } from "@/lib/token";
 
 type VerifiedParticipant = { token: string; reports: ParticipantReport[] };
@@ -105,6 +107,7 @@ export function FloatingParticipantChat() {
                   Ganti kode
                 </Button>
               </div>
+              <FastTrackPaymentStatus key={participant.token} token={participant.token} />
               {unread > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#cda55e]/50 bg-[#fff5e0] px-3 py-2 text-[#493315]">
                   <span role="status" className="inline-flex items-center gap-1.5 text-sm font-semibold">
@@ -133,6 +136,72 @@ export function FloatingParticipantChat() {
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+type FastTrackStatus = {
+  fast_track?: boolean;
+  payment_status?: string | null;
+  extra?: { fast_track_type?: string } | null;
+};
+
+function FastTrackPaymentStatus({ token }: { token: string }) {
+  const [status, setStatus] = useState<FastTrackStatus | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let checking = false;
+    const refresh = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        const { data, error } = await supabase.functions.invoke("cek-status-pendaftar", {
+          body: { token },
+        });
+        if (error || !data?.ok || !data.data) throw new Error("Status tidak tersedia");
+        if (active) {
+          setStatus(data.data);
+          setFailed(false);
+        }
+      } catch {
+        if (active) setFailed(true);
+      } finally {
+        checking = false;
+      }
+    };
+    void refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [token]);
+
+  if (failed) {
+    return <p role="status" className="text-xs text-muted-foreground">Status pembayaran belum dapat dimuat. Buka ulang chat untuk mencoba lagi.</p>;
+  }
+  if (!status?.fast_track) return null;
+
+  const paid = status.payment_status === "paid";
+  const tier = status.extra?.fast_track_type === "premium" ? "Premium" : "Standar";
+
+  return (
+    <section aria-label="Status pembayaran Fast Track" className="space-y-2 rounded-xl border bg-card px-3 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-semibold">Fast Track {tier}</span>
+        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${paid ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
+          {paid ? "Sudah Valid" : "Belum Valid"}
+        </span>
+      </div>
+      {!paid && (
+        <Button asChild size="sm" className="w-full">
+          <Link to="/esai" search={{ token }}>
+            Selesaikan Pembayaran <ArrowRight aria-hidden="true" />
+          </Link>
+        </Button>
+      )}
+    </section>
   );
 }
 
