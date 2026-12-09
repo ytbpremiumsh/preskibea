@@ -1,12 +1,47 @@
 import { useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, KeyRound, Loader2, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Clock, Copy, KeyRound, Loader2, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { kindLabel, type RegKind } from "@/lib/token";
 import { supabase } from "@/integrations/supabase/client";
 
-type Match = { name: string; token: string; valid: boolean };
+const tierBadges = {
+  regular: { label: "Reguler", style: "bg-slate-100 text-slate-800" },
+  standard: { label: "Fast Track Standar", style: "bg-blue-100 text-blue-900" },
+  premium: { label: "Fast Track Premium", style: "bg-amber-100 text-amber-950" },
+};
+
+type Match = {
+  name: string;
+  token: string;
+  valid: boolean;
+  created_at?: string | null;
+  tier?: keyof typeof tierBadges;
+  kind?: RegKind;
+};
+
+const registrationTime = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Asia/Jakarta",
+});
+
+async function copyCode(token: string) {
+  try {
+    await navigator.clipboard.writeText(token);
+    toast.success("Kode pendaftaran disalin.");
+  } catch {
+    toast.error("Kode belum tersalin. Pilih teks kode untuk menyalinnya.");
+  }
+}
 
 type Step = "email" | "whatsapp" | null;
 
@@ -61,7 +96,7 @@ export function RegistrationCodeRecovery({ onSelect }: { onSelect: (token: strin
       )}
       {step === "whatsapp" && (
         <DialogContent key="whatsapp" onCloseAutoFocus={restoreFocus}
-          className="max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-sm gap-0 overflow-y-auto rounded-3xl border-[#cda55e]/40 p-0 [&>button]:text-white [&>button]:ring-offset-[#172748]">
+          className="max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-xl gap-0 overflow-y-auto rounded-3xl border-[#cda55e]/40 p-0 [&>button]:text-white [&>button]:ring-offset-[#172748]">
           <DialogHeader className="items-center border-b border-[#cda55e]/40 bg-gradient-to-br from-[#14203a] to-[#263d68] px-5 py-6 text-center sm:text-center">
             <div className="mb-2 grid size-12 place-items-center rounded-2xl border border-[#f2cf8c]/40 bg-white/10 text-[#f2cf8c]">
               <ShieldCheck className="size-6" aria-hidden="true" />
@@ -161,20 +196,50 @@ function RecoveryForm({ email, onBack, onSelect }: {
       {matches?.length === 0 && <p role="status" className="text-sm text-muted-foreground">Tidak ada pendaftaran yang cocok. Periksa kembali email dan digit WhatsApp Anda.</p>}
       {matches && matches.length > 0 && (
         <ul aria-label="Pendaftaran yang ditemukan" className="space-y-2">
-          {matches.map((item) => (
-            <li key={item.token} className="space-y-2 rounded-xl border p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="break-words font-semibold">{item.name}</span>
-                <span className={`rounded-full px-2 py-1 text-xs font-semibold ${item.valid ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
-                  {item.valid ? "Sudah Valid" : "Belum Valid"}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-sm">{item.token}</span>
-                <Button type="button" size="sm" variant="outline" onClick={() => onSelect(item.token)}>Gunakan kode</Button>
-              </div>
-            </li>
-          ))}
+          {matches.map((item) => {
+            const tier = item.tier && tierBadges[item.tier];
+            const registeredAt = item.created_at ? new Date(item.created_at) : null;
+            return (
+              <li key={item.token} className="space-y-3 rounded-xl border bg-card p-3 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0 break-words font-semibold">{item.name}</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {item.kind && (
+                      <span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
+                        Beasiswa {kindLabel(item.kind)}
+                      </span>
+                    )}
+                    {tier && (
+                      <span className={`rounded-full px-2 py-1 text-xs font-semibold ${tier.style}`}>
+                        {tier.label}
+                      </span>
+                    )}
+                    <span className={`rounded-full px-2 py-1 text-xs font-semibold ${item.valid ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
+                      {item.valid ? "Sudah Valid" : "Belum Valid"}
+                    </span>
+                  </div>
+                </div>
+                {registeredAt && !Number.isNaN(registeredAt.getTime()) && (
+                  <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+                    <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+                    Terdaftar
+                    <time dateTime={registeredAt.toISOString()}>{registrationTime.format(registeredAt)} WIB</time>
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <code className="select-all break-all font-mono text-sm">{item.token}</code>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="sm" variant="ghost" onClick={() => void copyCode(item.token)}>
+                      <Copy aria-hidden="true" /> Salin kode
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" onClick={() => onSelect(item.token)}>
+                      Gunakan kode
+                    </Button>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

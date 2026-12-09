@@ -39,13 +39,20 @@ export async function recoverRegistration(
     if (attemptError) throw attemptError;
     if (attempt.attempts > 5) return respond({ ok: false, error: "rate_limited" }, 429);
 
-    const matches: { name: string; token: string; valid: boolean }[] = [];
+    const matches: {
+      name: string;
+      token: string;
+      valid: boolean;
+      created_at: string | null;
+      kind: string;
+      tier: "regular" | "standard" | "premium";
+    }[] = [];
     const emailPattern = email.replace(/[\\%_]/g, "\\$&");
     const pageSize = 250;
     for (let offset = 0; ; offset += pageSize) {
       const { data, error } = await client
         .from("registrations")
-        .select("id,email,full_name,token,whatsapp,fast_track,payment_status,status")
+        .select("id,email,full_name,token,whatsapp,fast_track,payment_status,status,created_at,kind,fast_track_type:extra->>fast_track_type")
         .ilike("email", emailPattern)
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
@@ -59,6 +66,9 @@ export async function recoverRegistration(
           name: row.full_name,
           token: row.token,
           valid: row.fast_track ? row.payment_status === "paid" : row.status === "approved",
+          created_at: row.created_at,
+          kind: row.kind,
+          tier: !row.fast_track ? "regular" : row.fast_track_type === "premium" ? "premium" : "standard",
         });
       }
       if (data.length < pageSize) break;
