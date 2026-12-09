@@ -990,7 +990,7 @@ function Dashboard({ session, logout }: { session: Session; logout: () => void }
     return (
       <SafeAreaView style={s.page}>
         <ExpoStatusBar style="dark" />
-        <SupportTickets client={supabase} />
+        <SupportTickets client={supabase} headerPadding={dashboardHeaderPadding} />
         <BottomNav tab={tab} onTab={setTab} />
       </SafeAreaView>
     );
@@ -1227,6 +1227,8 @@ export default function App() {
   );
 }
 
+const dashboardHeaderPadding = Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) + 14 : 18;
+
 const s = StyleSheet.create({
   metricGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   quickAction: {
@@ -1272,7 +1274,7 @@ const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: C.page },
   content: {
     paddingHorizontal: 20,
-    paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) + 14 : 18,
+    paddingTop: dashboardHeaderPadding,
     paddingBottom: 120,
   },
   logo: { width: "100%", height: "100%", resizeMode: "cover" },

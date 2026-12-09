@@ -50,7 +50,7 @@ function Attachment({ url }: { url?: string | null }) {
   );
 }
 
-export function SupportTickets({ client }: { client: SupabaseClient }) {
+export function SupportTickets({ client, headerPadding }: { client: SupabaseClient; headerPadding: number }) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selectedId, select] = useState<string>();
   const [search, setSearch] = useState("");
@@ -81,7 +81,7 @@ export function SupportTickets({ client }: { client: SupabaseClient }) {
       .join(" ").toLowerCase().includes(search.trim().toLowerCase()),
   );
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: headerPadding }]}>
       <LinearGradient colors={["#253463", "#6554D8"]} style={styles.header}>
         <View style={styles.headerIcon}>
           <Ionicons name={selected ? "chatbubble-ellipses-outline" : "chatbubbles-outline"} size={23} color="#FFF" />
@@ -206,7 +206,7 @@ function TicketDetail({ ticket, client, reload }: {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 96, gap: 10 },
+  screen: { flex: 1, paddingHorizontal: 16, paddingBottom: 96, gap: 10 },
   flex: { flex: 1, minWidth: 0, gap: 3 },
   header: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 22, padding: 15 },
   headerIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF24" },
