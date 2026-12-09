@@ -1,4 +1,5 @@
 // Public status check by token
+import { recoverRegistration } from "./recover-registration.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -16,6 +17,11 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
     const body = await req.json();
+    if (body?.action === "recover") {
+      if (req.method !== "POST") return new Response(null, { status: 405, headers: corsHeaders });
+      const client = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      return await recoverRegistration(client, req, body, corsHeaders);
+    }
     const tokenRaw = typeof body?.token === "string" ? body.token.trim().toUpperCase() : "";
     if (!/^(PK|KP)-(PRE|EKO|UMU|YAT)-[A-Z0-9]{4,10}$/.test(tokenRaw)) {
       return new Response(JSON.stringify({ ok: false, error: "invalid_token_format" }), {

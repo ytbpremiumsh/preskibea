@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RegistrationCodeRecovery } from "@/components/RegistrationCodeRecovery";
 import { ParticipantReports } from "@/components/ParticipantReports";
 import { kindLabel } from "@/lib/token";
 import { supabase } from "@/integrations/supabase/client";
@@ -183,7 +184,8 @@ function PesertaPage() {
                 {busy ? <Loader2 className="animate-spin" /> : <ArrowRight />}Masuk Dashboard
               </Button>
             </form>
-            <p className="mt-4 text-xs text-muted-foreground">
+            <RegistrationCodeRecovery onSelect={setTokenInput} />
+            <p className="mt-1 text-xs text-muted-foreground">
               Kode bersifat pribadi. Jangan bagikan kepada orang lain.
             </p>
           </div>
