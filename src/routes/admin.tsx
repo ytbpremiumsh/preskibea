@@ -245,6 +245,58 @@ function AdminLayout() {
       }
     };
 
+    let active = true;
+    let realtimeHealthy = false;
+    let pollingTimer: number | undefined;
+    let pollingReady = false;
+    let polling = false;
+    const pollPayments = async () => {
+      if (!active || polling || document.visibilityState !== "visible") return;
+      polling = true;
+      try {
+        const { data, error } = await supabase
+          .from("payments")
+          .select("id,amount,registration_id,status,created_at")
+          .eq("status", "paid")
+          .order("created_at", { ascending: false })
+          .limit(50);
+        if (!active || error || !data) return;
+
+        if (!pollingReady) {
+          data.forEach((payment) => seenPaymentIdsRef.current.add(payment.id));
+          pollingReady = true;
+          return;
+        }
+
+        const newPayments = data
+          .filter((payment) => !seenPaymentIdsRef.current.has(payment.id))
+          .reverse();
+        for (const payment of newPayments) {
+          if (!active) break;
+          seenPaymentIdsRef.current.add(payment.id);
+          await notifyPaidRegistration(payment.registration_id, Number(payment.amount) || 0);
+        }
+      } catch {
+        // Realtime and the next polling cycle remain available.
+      } finally {
+        polling = false;
+      }
+    };
+
+    const schedulePoll = () => {
+      window.clearTimeout(pollingTimer);
+      if (!active || document.visibilityState !== "visible") return;
+      pollingTimer = window.setTimeout(() => {
+        void pollPayments();
+        schedulePoll();
+      }, realtimeHealthy ? 60_000 : 10_000);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void pollPayments();
+      schedulePoll();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     const channel = supabase
       .channel("admin-global-payment-notifications")
       .on(
@@ -283,41 +335,22 @@ function AdminLayout() {
           await notifyPaidRegistration(current.id);
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        const wasHealthy = realtimeHealthy;
+        realtimeHealthy = status === "SUBSCRIBED";
+        if (wasHealthy !== realtimeHealthy && document.visibilityState === "visible") void pollPayments();
+        schedulePoll();
+      });
 
-    let pollingReady = false;
-    const pollPayments = async () => {
-      const { data, error } = await supabase
-        .from("payments")
-        .select("id,amount,registration_id,status,created_at")
-        .eq("status", "paid")
-        .order("created_at", { ascending: false })
-        .limit(50);
-      if (error || !data) return;
-
-      if (!pollingReady) {
-        data.forEach((payment) => seenPaymentIdsRef.current.add(payment.id));
-        pollingReady = true;
-        return;
-      }
-
-      const newPayments = data
-        .filter((payment) => !seenPaymentIdsRef.current.has(payment.id))
-        .reverse();
-      for (const payment of newPayments) {
-        seenPaymentIdsRef.current.add(payment.id);
-        await notifyPaidRegistration(payment.registration_id, Number(payment.amount) || 0);
-      }
-    };
     void pollPayments();
-    const pollingTimer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void pollPayments();
-    }, 10_000);
+    schedulePoll();
 
     return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pointerdown", unlockSpeech);
       window.removeEventListener("keydown", unlockSpeech);
-      window.clearInterval(pollingTimer);
+      window.clearTimeout(pollingTimer);
       supabase.removeChannel(channel);
     };
   }, [isAdmin, speakPayment]);

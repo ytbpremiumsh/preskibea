@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { reportRequest, reportStage } from "@/lib/reports";
+import { supabase } from "@/integrations/supabase/client";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard, BarChart3, Users, MonitorSmartphone, LifeBuoy, Wallet, PenLine,
@@ -99,14 +100,34 @@ export function AdminSidebar() {
   useEffect(() => {
     let active = true;
     let requestVersion = 0;
+    let counterAvailable = true;
+    let refreshing = false;
     const refresh = async () => {
+      if (!active || refreshing || document.visibilityState !== "visible") return;
       const version = ++requestVersion;
+      refreshing = true;
       try {
+        if (counterAvailable) {
+          const { data, error } = await supabase.functions.invoke("participant-reports", {
+            body: { action: "admin-count" },
+          });
+          if (!error && data?.ok && typeof data.count === "number") {
+            if (active && version === requestVersion) setNewReports(data.count);
+            return;
+          }
+          // Older production versions reject the new action until the function is deployed.
+          const response = (error as { context?: Response } | null)?.context;
+          if (response?.status !== 400) return;
+          counterAvailable = false;
+        }
+
         const result = await reportRequest({ action: "admin-list" });
         if (active && version === requestVersion)
           setNewReports((result.reports || []).filter((r) => reportStage(r) === "new").length);
       } catch {
         /* Keep the last known count when the network is unavailable. */
+      } finally {
+        refreshing = false;
       }
     };
     void refresh();

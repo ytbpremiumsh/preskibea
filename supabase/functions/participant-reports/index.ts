@@ -3,8 +3,10 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { REPORT_IMAGE_LIMIT, imageExtension, canAccessReport } from "../_shared/report-rules.ts";
 
+const REPORT_LIMIT = 200;
+
 const schema = z.object({
-  action: z.enum(["list", "create", "reply", "admin-list", "admin-update"]),
+  action: z.enum(["list", "create", "reply", "admin-list", "admin-count", "admin-update"]),
   token: z.string().regex(/^(PK|KP)-(PRE|EKO|UMU|YAT)-[A-Z0-9]{4,10}$/).optional(),
   subject: z.string().trim().min(1).max(120).optional(),
   message: z.string().trim().min(1).max(4000).optional(),
@@ -46,6 +48,22 @@ Deno.serve(async (req) => {
       if (error || !reg) return response({ error: "Kode pendaftaran tidak ditemukan." }, 401);
       registrationId = reg.id;
     }
+    if (body.action === "admin-count") {
+      const { data, error } = await db
+        .from("peserta_reports")
+        .select("status,admin_reply,admin_messages:peserta_report_messages(id)")
+        .eq("admin_messages.sender", "admin")
+        .limit(1, { referencedTable: "admin_messages" })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(REPORT_LIMIT);
+      if (error) throw error;
+      const count = data.filter((row) =>
+        row.status === "open" && !row.admin_reply && !row.admin_messages.length
+      ).length;
+      return response({ ok: true, count });
+    }
+
     const upload = async (name: string): Promise<string | null | Response> => {
       if (!body.image) return null;
       let bytes: Uint8Array;
@@ -119,7 +137,7 @@ Deno.serve(async (req) => {
         return response({ ok: true, email_notification: "failed" });
       }
     }
-    let query = db.from("peserta_reports").select(admin ? "*, registrations(full_name, token)" : "id,registration_id,subject,message,status,admin_reply,image_path,created_at").order("created_at", { ascending: false }).limit(200);
+    let query = db.from("peserta_reports").select(admin ? "*, registrations(full_name, token)" : "id,registration_id,subject,message,status,admin_reply,image_path,created_at").order("created_at", { ascending: false }).order("id", { ascending: false }).limit(REPORT_LIMIT);
     if (!admin && registrationId) query = query.eq("registration_id", registrationId);
     const { data, error } = await query;
     if (error) throw error;
