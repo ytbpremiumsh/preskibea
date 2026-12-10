@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { reportRequest, reportStage, type ParticipantReport } from "@/lib/reports";
 import { ReportThread } from "@/components/ReportThread";
+import { TicketParticipantIdentity } from "@/components/admin/TicketParticipantIdentity";
 import { toast } from "sonner";
 export const Route = createFileRoute("/admin/laporan-kendala")({ component: AdminReports });
 function AdminReports() {
@@ -202,6 +203,7 @@ function ReportEditor({
           #{report.id.slice(0, 8).toUpperCase()} ·{" "}
           {new Date(report.created_at).toLocaleString("id-ID")}
         </p>
+        <TicketParticipantIdentity report={report} />
       </div>
       <div className="max-w-[90%] rounded-xl border bg-muted/40 p-3">
         <p className="text-xs font-bold text-muted-foreground">Peserta</p>
