@@ -1,9 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { LinearGradient } from "expo-linear-gradient";
 import { theme } from "./MobileUI";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, Alert, BackHandler, FlatList, Image, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 type Ticket = {
   id: string;
@@ -50,7 +49,12 @@ function Attachment({ url }: { url?: string | null }) {
   );
 }
 
-export function SupportTickets({ client, headerPadding }: { client: SupabaseClient; headerPadding: number }) {
+export function SupportTickets({ client, headerPadding, footer, onBack }: {
+  client: SupabaseClient;
+  headerPadding: number;
+  footer: ReactNode;
+  onBack: () => void;
+}) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selectedId, select] = useState<string>();
   const [search, setSearch] = useState("");
@@ -80,28 +84,39 @@ export function SupportTickets({ client, headerPadding }: { client: SupabaseClie
     [ticket.subject, ticket.registrations?.full_name, ticket.registrations?.token]
       .join(" ").toLowerCase().includes(search.trim().toLowerCase()),
   );
+  const closeTicket = useCallback(() => {
+    Keyboard.dismiss();
+    select(undefined);
+  }, []);
+  useEffect(() => {
+    if (!selected) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      closeTicket();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [selected, closeTicket]);
+
   return (
-    <View style={[styles.screen, { paddingTop: headerPadding }]}>
-      <LinearGradient colors={["#253463", "#6554D8"]} style={styles.header}>
-        <View style={styles.headerIcon}>
-          <Ionicons name={selected ? "chatbubble-ellipses-outline" : "chatbubbles-outline"} size={23} color="#FFF" />
-        </View>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "android" ? "height" : "padding"}
+      style={[styles.screen, { paddingTop: headerPadding, paddingBottom: selected ? 22 : 96 }]}
+    >
+      <View style={styles.header}>
+        <Pressable accessibilityRole="button" accessibilityLabel={selected ? "Kembali ke daftar tiket" : "Kembali ke beranda"}
+          onPress={selected ? closeTicket : onBack}
+          style={({ pressed }) => [styles.headerIcon, pressed && styles.pressed]}>
+          <Ionicons name="arrow-back" size={21} color={theme.navy} />
+        </Pressable>
         <View style={styles.flex}>
-          <Text accessibilityRole="header" style={styles.headerTitle}>{selected ? "Percakapan Tiket" : "Laporan Kendala"}</Text>
+          <Text accessibilityRole="header" style={styles.headerTitle}>{selected ? "Detail Tiket" : "Laporan Kendala"}</Text>
           <Text style={styles.headerSub}>{selected ? `#${selected.id.slice(0, 8).toUpperCase()}` : `${tickets.length} tiket`}</Text>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={selected ? "Kembali ke daftar tiket" : "Muat ulang tiket"}
-          disabled={!selected && loading}
-          onPress={selected ? () => select(undefined) : () => void load()}
-          style={({ pressed }) => [styles.headerIcon, pressed && styles.pressed]}
-        >
-          {!selected && loading ? <ActivityIndicator size="small" color="#FFF" /> : (
-            <Ionicons name={selected ? "arrow-back" : "refresh"} size={21} color="#FFF" />
-          )}
+        <Pressable accessibilityRole="button" accessibilityLabel="Muat ulang tiket" disabled={loading}
+          onPress={() => void load()} style={({ pressed }) => [styles.headerIcon, pressed && styles.pressed]}>
+          {loading ? <ActivityIndicator size="small" color={theme.primary} /> : <Ionicons name="refresh" size={21} color={theme.primary} />}
         </Pressable>
-      </LinearGradient>
+      </View>
       {problem ? <Text accessibilityRole="alert" style={styles.error}>{problem}</Text> : null}
       {selected ? (
         <TicketDetail key={selected.id} ticket={selected} client={client} reload={load} />
@@ -116,6 +131,8 @@ export function SupportTickets({ client, headerPadding }: { client: SupabaseClie
             data={visible}
             keyExtractor={(ticket) => ticket.id}
             refreshing={loading}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             onRefresh={() => void load()}
             contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
             ListEmptyComponent={loading ? <ActivityIndicator /> : <Text style={styles.muted}>Tidak ada tiket.</Text>}
@@ -136,7 +153,8 @@ export function SupportTickets({ client, headerPadding }: { client: SupabaseClie
           />
         </>
       )}
-    </View>
+      {!selected && footer}
+    </KeyboardAvoidingView>
   );
 }
 
@@ -153,7 +171,10 @@ function TicketDetail({ ticket, client, reload }: {
     setSaving(true);
     try {
       const result = await request(client, { action: "admin-update", id: ticket.id, status, admin_reply: message });
-      if (message) setReply("");
+      if (message) {
+        setReply("");
+        Keyboard.dismiss();
+      }
       await reload();
       if (message && result.email_notification !== "sent") {
         Alert.alert("Balasan tersimpan", "Pengiriman email belum terkonfirmasi.");
@@ -166,28 +187,40 @@ function TicketDetail({ ticket, client, reload }: {
   }
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, paddingBottom: 20 }}>
-      <View style={styles.card}>
-        <Text accessibilityRole="header" style={styles.title}>{ticket.subject}</Text>
-        <Text style={styles.muted}>{ticket.registrations?.full_name || "Peserta"} · {ticket.registrations?.token || "-"}</Text>
-        <TicketStatus ticket={ticket} />
-      </View>
-      <View style={[styles.card, styles.bubble]}>
-        <Text style={styles.subject}>Peserta</Text>
-        <Text>{ticket.message}</Text>
-        <Attachment url={ticket.image_url} />
-      </View>
-      {ticket.messages?.map((entry) => (
-        <View key={entry.id} style={[styles.card, styles.bubble, entry.sender === "admin" && styles.admin]}>
-          <Text style={styles.subject}>{entry.sender === "admin" ? "Admin" : "Peserta"}</Text>
-          <Text>{entry.message}</Text>
-          <Attachment url={entry.image_url} />
+    <View style={styles.detail}>
+      <ScrollView style={styles.history} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
+        contentContainerStyle={styles.historyContent}>
+        <View style={styles.card}>
+          <View style={styles.titleRow}>
+            <Text accessibilityRole="header" style={[styles.title, styles.flex]}>{ticket.subject}</Text>
+            <TicketStatus ticket={ticket} />
+          </View>
+          <Text selectable style={styles.muted}>{ticket.registrations?.full_name || "Peserta"} · {ticket.registrations?.token || "-"}</Text>
+          <Pressable accessibilityRole="button" disabled={saving}
+            onPress={() => void save(ticket.status === "open" ? "resolved" : "open")}
+            style={({ pressed }) => [styles.secondary, saving && styles.disabled, pressed && styles.pressed]}>
+            <Ionicons name={ticket.status === "open" ? "checkmark-circle-outline" : "refresh"} size={18} color={theme.primary} />
+            <Text style={styles.secondaryText}>{ticket.status === "open" ? "Tandai selesai" : "Buka kembali"}</Text>
+          </Pressable>
         </View>
-      ))}
-      <View style={styles.card}>
+        <View style={[styles.card, styles.bubble]}>
+          <Text style={styles.subject}>Peserta</Text>
+          <Text style={styles.message}>{ticket.message}</Text>
+          <Attachment url={ticket.image_url} />
+        </View>
+        {ticket.messages?.map((entry) => (
+          <View key={entry.id} style={[styles.card, styles.bubble, entry.sender === "admin" && styles.admin]}>
+            <Text style={styles.subject}>{entry.sender === "admin" ? "Admin" : "Peserta"}</Text>
+            <Text style={styles.message}>{entry.message}</Text>
+            <Attachment url={entry.image_url} />
+          </View>
+        ))}
+      </ScrollView>
+      <View style={[styles.card, styles.replyCard]}>
         <Text style={styles.subject}>Balas peserta</Text>
-        <TextInput accessibilityLabel="Balasan" placeholder="Tulis balasan…" placeholderTextColor="#68748B" multiline maxLength={4000}
-          value={reply} onChangeText={setReply} editable={!saving} style={styles.composer} />
+        <TextInput accessibilityLabel="Balasan" placeholder="Tulis balasan…" placeholderTextColor="#68748B"
+          multiline scrollEnabled maxLength={4000} value={reply} onChangeText={setReply}
+          editable={!saving} style={styles.composer} />
         <Pressable accessibilityRole="button" disabled={!reply.trim() || saving}
           onPress={() => void save(ticket.status, reply.trim())}
           style={({ pressed }) => [styles.send, (!reply.trim() || saving) && styles.disabled, pressed && styles.pressed]}>
@@ -195,23 +228,23 @@ function TicketDetail({ ticket, client, reload }: {
           <Text style={styles.sendText}>Kirim balasan</Text>
         </Pressable>
       </View>
-      <Pressable accessibilityRole="button" disabled={saving}
-        onPress={() => void save(ticket.status === "open" ? "resolved" : "open")}
-        style={({ pressed }) => [styles.secondary, saving && styles.disabled, pressed && styles.pressed]}>
-        <Ionicons name={ticket.status === "open" ? "checkmark-circle-outline" : "refresh"} size={18} color={theme.primary} />
-        <Text style={styles.secondaryText}>{ticket.status === "open" ? "Tandai selesai" : "Buka kembali"}</Text>
-      </Pressable>
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, paddingHorizontal: 16, paddingBottom: 96, gap: 10 },
+  screen: { flex: 1, paddingHorizontal: 16, gap: 10 },
   flex: { flex: 1, minWidth: 0, gap: 3 },
-  header: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 22, padding: 15 },
-  headerIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF24" },
-  headerTitle: { fontSize: 18, fontWeight: "800", color: "#FFF" },
-  headerSub: { color: "#E9E5FF", fontSize: 12 },
+  header: { flexDirection: "row", alignItems: "center", gap: 10, paddingBottom: 5 },
+  headerIcon: { width: 44, height: 44, borderRadius: 14, borderWidth: 1, borderColor: theme.border, backgroundColor: "#FFF", alignItems: "center", justifyContent: "center" },
+  headerTitle: { fontSize: 22, fontWeight: "900", color: theme.navy },
+  headerSub: { color: "#59677F", fontSize: 12 },
+  detail: { flex: 1, minHeight: 0, gap: 8 },
+  history: { flex: 1 },
+  historyContent: { gap: 10, paddingBottom: 6 },
+  titleRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  message: { color: theme.navy, fontSize: 14, lineHeight: 21 },
+  replyCard: { padding: 10, gap: 7, flexShrink: 0, borderColor: "#DCD8FA" },
   title: { fontSize: 18, fontWeight: "800", color: theme.navy },
   subject: { fontWeight: "700", color: theme.navy },
   status: { alignSelf: "flex-start", borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3, marginTop: 3, fontSize: 11, fontWeight: "700" },
@@ -224,10 +257,10 @@ const styles = StyleSheet.create({
   admin: { alignSelf: "flex-end", backgroundColor: "#EFECFF" },
   search: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: theme.border, backgroundColor: "#FFF", borderRadius: 15 },
   searchInput: { flex: 1, minHeight: 46, color: theme.navy },
-  composer: { minHeight: 82, textAlignVertical: "top", padding: 11, borderRadius: 12, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.page, color: theme.navy },
+  composer: { minHeight: 48, maxHeight: 88, textAlignVertical: "top", padding: 11, borderRadius: 12, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.page, color: theme.navy },
   send: { alignSelf: "flex-end", minHeight: 44, paddingHorizontal: 14, borderRadius: 12, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 7, backgroundColor: theme.primary },
   sendText: { color: "#FFF", fontWeight: "700" },
-  secondary: { minHeight: 44, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 7 },
+  secondary: { alignSelf: "flex-start", borderWidth: 1, borderColor: "#DCD8FA", borderRadius: 12, paddingHorizontal: 10, minHeight: 44, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 7 },
   secondaryText: { color: theme.primary, fontWeight: "700" },
   pressed: { opacity: 0.75 },
   disabled: { opacity: 0.55 },

@@ -990,8 +990,8 @@ function Dashboard({ session, logout }: { session: Session; logout: () => void }
     return (
       <SafeAreaView style={s.page}>
         <ExpoStatusBar style="dark" />
-        <SupportTickets client={supabase} headerPadding={dashboardHeaderPadding} />
-        <BottomNav tab={tab} onTab={setTab} />
+        <SupportTickets client={supabase} headerPadding={dashboardHeaderPadding}
+          onBack={() => setTab("home")} footer={<BottomNav tab={tab} onTab={setTab} />} />
       </SafeAreaView>
     );
   }

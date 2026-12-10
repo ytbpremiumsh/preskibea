@@ -24,7 +24,7 @@ module.exports = {
   expo: {
     name: "Prestasi Kita Admin",
     slug: "prestasi-kita-admin",
-    version: "1.4.4",
+    version: "1.4.5",
     orientation: "portrait",
     runtimeVersion: { policy: "fingerprint" },
     updates: {
@@ -40,7 +40,8 @@ module.exports = {
     android: {
       package: "com.prestasikita.admin",
       ...(hasFirebase ? { googleServicesFile } : {}),
-      versionCode: 15,
+      versionCode: 16,
+      softwareKeyboardLayoutMode: "resize",
       adaptiveIcon: {
         foregroundImage: "./assets/prestasi-kita-icon.png",
         backgroundColor: "#FFFFFF",
