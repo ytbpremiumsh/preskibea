@@ -36,6 +36,7 @@ const groups: { label: string; items: Item[] }[] = [
     label: "Peserta",
     items: [
       { title: "Pendaftar", url: "/admin/pendaftar", icon: Users },
+      { title: "Salin Kontak", url: "/admin/salin-kontak", icon: Mail },
       { title: "Dashboard Peserta", url: "/admin/dashboard-peserta", icon: MonitorSmartphone },
       { title: "Laporan Kendala", url: "/admin/laporan-kendala", icon: LifeBuoy },
       { title: "FT Belum Bayar", url: "/admin/fast-track-belum-bayar", icon: Wallet },

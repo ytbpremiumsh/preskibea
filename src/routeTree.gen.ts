@@ -46,6 +46,7 @@ import { Route as AdminMaintenanceRouteImport } from './routes/admin.maintenance
 import { Route as AdminMediaRouteImport } from './routes/admin.media'
 import { Route as AdminPendaftarRouteImport } from './routes/admin.pendaftar'
 import { Route as AdminPengaturanRouteImport } from './routes/admin.pengaturan'
+import { Route as AdminSalinKontakRouteImport } from './routes/admin.salin-kontak'
 import { Route as AdminSistemUpdateRouteImport } from './routes/admin.sistem-update'
 import { Route as AdminTahapanSeleksiRouteImport } from './routes/admin.tahapan-seleksi'
 import { Route as AdminWhatsappRouteImport } from './routes/admin.whatsapp'
@@ -259,6 +260,11 @@ const AdminPengaturanRoute = AdminPengaturanRouteImport.update({
   path: '/pengaturan',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminSalinKontakRoute = AdminSalinKontakRouteImport.update({
+  id: '/salin-kontak',
+  path: '/salin-kontak',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminSistemUpdateRoute = AdminSistemUpdateRouteImport.update({
   id: '/sistem-update',
   path: '/sistem-update',
@@ -427,6 +433,7 @@ export interface FileRoutesByFullPath {
   '/admin/media': typeof AdminMediaRoute
   '/admin/pendaftar': typeof AdminPendaftarRoute
   '/admin/pengaturan': typeof AdminPengaturanRoute
+  '/admin/salin-kontak': typeof AdminSalinKontakRoute
   '/admin/sistem-update': typeof AdminSistemUpdateRoute
   '/admin/tahapan-seleksi': typeof AdminTahapanSeleksiRoute
   '/admin/whatsapp': typeof AdminWhatsappRoute
@@ -491,6 +498,7 @@ export interface FileRoutesByTo {
   '/admin/media': typeof AdminMediaRoute
   '/admin/pendaftar': typeof AdminPendaftarRoute
   '/admin/pengaturan': typeof AdminPengaturanRoute
+  '/admin/salin-kontak': typeof AdminSalinKontakRoute
   '/admin/sistem-update': typeof AdminSistemUpdateRoute
   '/admin/tahapan-seleksi': typeof AdminTahapanSeleksiRoute
   '/admin/whatsapp': typeof AdminWhatsappRoute
@@ -553,6 +561,7 @@ export interface FileRoutesById {
   '/admin/media': typeof AdminMediaRoute
   '/admin/pendaftar': typeof AdminPendaftarRoute
   '/admin/pengaturan': typeof AdminPengaturanRoute
+  '/admin/salin-kontak': typeof AdminSalinKontakRoute
   '/admin/sistem-update': typeof AdminSistemUpdateRoute
   '/admin/tahapan-seleksi': typeof AdminTahapanSeleksiRoute
   '/admin/whatsapp': typeof AdminWhatsappRoute
@@ -620,6 +629,7 @@ export interface FileRouteTypes {
     | '/admin/media'
     | '/admin/pendaftar'
     | '/admin/pengaturan'
+    | '/admin/salin-kontak'
     | '/admin/sistem-update'
     | '/admin/tahapan-seleksi'
     | '/admin/whatsapp'
@@ -684,6 +694,7 @@ export interface FileRouteTypes {
     | '/admin/media'
     | '/admin/pendaftar'
     | '/admin/pengaturan'
+    | '/admin/salin-kontak'
     | '/admin/sistem-update'
     | '/admin/tahapan-seleksi'
     | '/admin/whatsapp'
@@ -745,6 +756,7 @@ export interface FileRouteTypes {
     | '/admin/media'
     | '/admin/pendaftar'
     | '/admin/pengaturan'
+    | '/admin/salin-kontak'
     | '/admin/sistem-update'
     | '/admin/tahapan-seleksi'
     | '/admin/whatsapp'
@@ -1065,6 +1077,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPengaturanRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/salin-kontak': {
+      id: '/admin/salin-kontak'
+      path: '/salin-kontak'
+      fullPath: '/admin/salin-kontak'
+      preLoaderRoute: typeof AdminSalinKontakRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/sistem-update': {
       id: '/admin/sistem-update'
       path: '/sistem-update'
@@ -1274,6 +1293,7 @@ interface AdminRouteChildren {
   AdminMediaRoute: typeof AdminMediaRoute
   AdminPendaftarRoute: typeof AdminPendaftarRoute
   AdminPengaturanRoute: typeof AdminPengaturanRoute
+  AdminSalinKontakRoute: typeof AdminSalinKontakRoute
   AdminSistemUpdateRoute: typeof AdminSistemUpdateRoute
   AdminTahapanSeleksiRoute: typeof AdminTahapanSeleksiRoute
   AdminWhatsappRoute: typeof AdminWhatsappRoute
@@ -1305,6 +1325,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminMediaRoute: AdminMediaRoute,
   AdminPendaftarRoute: AdminPendaftarRoute,
   AdminPengaturanRoute: AdminPengaturanRoute,
+  AdminSalinKontakRoute: AdminSalinKontakRoute,
   AdminSistemUpdateRoute: AdminSistemUpdateRoute,
   AdminTahapanSeleksiRoute: AdminTahapanSeleksiRoute,
   AdminWhatsappRoute: AdminWhatsappRoute,
