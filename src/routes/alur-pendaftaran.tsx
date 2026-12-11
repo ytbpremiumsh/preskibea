@@ -43,6 +43,13 @@ const activation = {
   icon: ShieldCheck,
   action: { to: "/peserta", label: "Lanjutkan Aktivasi" } as const,
 };
+const automaticPoster = {
+  title: "Bagikan poster beasiswa",
+  detail: "Tahap bagikan poster otomatis lolos setelah Fast Track aktif.",
+  icon: Share2,
+  automatic: true,
+  action: { to: "/bagikan-poster", label: "Lihat Poster" } as const,
+};
 const automaticEssay = {
   title: "Tahap esai",
   detail: "Kamu otomatis lolos tahap esai setelah Fast Track aktif.",
@@ -106,7 +113,14 @@ const paths = [
     name: "Fast Track Standar",
     summary: "Esai otomatis lolos setelah Fast Track aktif. Berkas tetap diseleksi.",
     icon: Zap,
-    steps: [registration, activation, automaticEssay, documentReview, ...finalStages],
+    steps: [
+      registration,
+      activation,
+      automaticPoster,
+      automaticEssay,
+      documentReview,
+      ...finalStages,
+    ],
   },
   {
     id: "premium",
@@ -116,6 +130,7 @@ const paths = [
     steps: [
       registration,
       activation,
+      automaticPoster,
       automaticEssay,
       {
         title: "Seleksi administrasi",
