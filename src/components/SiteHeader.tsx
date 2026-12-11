@@ -8,6 +8,7 @@ const nav = [
   { to: "/", label: "Beranda" },
   { to: "/artikel", label: "Artikel" },
   { to: "/tentang", label: "Tentang" },
+  { to: "/alur-pendaftaran", label: "Alur Pendaftaran" },
   { to: "/peserta", label: "Dashboard Peserta" },
 ] as const;
 

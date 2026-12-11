@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AlurPendaftaranRouteImport } from './routes/alur-pendaftaran'
 import { Route as BagikanPosterRouteImport } from './routes/bagikan-poster'
 import { Route as BeasiswaEkonomiRouteImport } from './routes/beasiswa-ekonomi'
 import { Route as BeasiswaPrestasiRouteImport } from './routes/beasiswa-prestasi'
@@ -82,6 +83,11 @@ const IndexRoute = IndexRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AlurPendaftaranRoute = AlurPendaftaranRouteImport.update({
+  id: '/alur-pendaftaran',
+  path: '/alur-pendaftaran',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BagikanPosterRoute = BagikanPosterRouteImport.update({
@@ -399,6 +405,7 @@ const BerkasYatimUploadRoute = BerkasYatimUploadRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/alur-pendaftaran': typeof AlurPendaftaranRoute
   '/bagikan-poster': typeof BagikanPosterRoute
   '/beasiswa-ekonomi': typeof BeasiswaEkonomiRoute
   '/beasiswa-prestasi': typeof BeasiswaPrestasiRoute
@@ -464,6 +471,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/alur-pendaftaran': typeof AlurPendaftaranRoute
   '/bagikan-poster': typeof BagikanPosterRoute
   '/beasiswa-ekonomi': typeof BeasiswaEkonomiRoute
   '/beasiswa-prestasi': typeof BeasiswaPrestasiRoute
@@ -527,6 +535,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/alur-pendaftaran': typeof AlurPendaftaranRoute
   '/bagikan-poster': typeof BagikanPosterRoute
   '/beasiswa-ekonomi': typeof BeasiswaEkonomiRoute
   '/beasiswa-prestasi': typeof BeasiswaPrestasiRoute
@@ -595,6 +604,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/alur-pendaftaran'
     | '/bagikan-poster'
     | '/beasiswa-ekonomi'
     | '/beasiswa-prestasi'
@@ -660,6 +670,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/alur-pendaftaran'
     | '/bagikan-poster'
     | '/beasiswa-ekonomi'
     | '/beasiswa-prestasi'
@@ -722,6 +733,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/alur-pendaftaran'
     | '/bagikan-poster'
     | '/beasiswa-ekonomi'
     | '/beasiswa-prestasi'
@@ -789,6 +801,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
+  AlurPendaftaranRoute: typeof AlurPendaftaranRoute
   BagikanPosterRoute: typeof BagikanPosterRoute
   BeasiswaEkonomiRoute: typeof BeasiswaEkonomiRoute
   BeasiswaPrestasiRoute: typeof BeasiswaPrestasiRoute
@@ -830,6 +843,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/alur-pendaftaran': {
+      id: '/alur-pendaftaran'
+      path: '/alur-pendaftaran'
+      fullPath: '/alur-pendaftaran'
+      preLoaderRoute: typeof AlurPendaftaranRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/bagikan-poster': {
@@ -1394,6 +1414,7 @@ const BerkasYatimRouteWithChildren = BerkasYatimRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
+  AlurPendaftaranRoute: AlurPendaftaranRoute,
   BagikanPosterRoute: BagikanPosterRoute,
   BeasiswaEkonomiRoute: BeasiswaEkonomiRoute,
   BeasiswaPrestasiRoute: BeasiswaPrestasiRoute,

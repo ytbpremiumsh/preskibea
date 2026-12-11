@@ -141,9 +141,14 @@ function PesertaPage() {
   return (
     <main className="min-h-[70vh] bg-muted/30 py-8 md:py-10">
       <div className="mx-auto w-full max-w-[1440px] px-4 md:px-8 xl:px-12">
-        <Link to="/" className="text-sm font-semibold text-primary hover:underline">
-          ← Kembali ke beranda
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <Link to="/" className="text-sm font-semibold text-primary hover:underline">
+            ← Kembali ke beranda
+          </Link>
+          <Link to="/alur-pendaftaran" className="text-sm font-semibold text-primary hover:underline">
+            Panduan Alur Pendaftaran
+          </Link>
+        </div>
         {settingsLoading || (busy && !data && !tokenInput) ? (
           <div className="mt-16 text-center text-sm text-muted-foreground">
             <Loader2 className="mx-auto mb-3 h-6 w-6 animate-spin" />
