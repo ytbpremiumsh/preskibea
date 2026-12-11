@@ -34,24 +34,28 @@ const registration = {
   detail:
     "Pilih kategori beasiswa, isi formulir, lalu simpan kode pendaftaran untuk membuka Dashboard Peserta.",
   icon: ClipboardList,
+  action: { to: "/daftar", label: "Daftar Sekarang" } as const,
 };
 const activation = {
   title: "Aktifkan jalur Fast Track",
   detail:
     "Ikuti petunjuk aktivasi. Jika pop-up tertutup, buka Dashboard Peserta dengan kode pendaftaran yang sama untuk melanjutkan.",
   icon: ShieldCheck,
+  action: { to: "/peserta", label: "Lanjutkan Aktivasi" } as const,
 };
 const automaticEssay = {
   title: "Tahap esai",
   detail: "Kamu otomatis lolos tahap esai setelah Fast Track aktif.",
   icon: FilePenLine,
   automatic: true,
+  action: { to: "/peserta", label: "Cek Status Esai" } as const,
 };
 const documentReview = {
   title: "Seleksi administrasi",
   detail:
     "Unggah berkas sesuai kategori beasiswamu, lalu pantau hasil seleksi administrasi di Dashboard Peserta.",
   icon: FileCheck2,
+  action: { to: "/berkas", label: "Kirim Berkas" } as const,
 };
 const finalStages = [
   {
@@ -59,12 +63,14 @@ const finalStages = [
     detail:
       "Jika lolos seleksi administrasi, ikuti tes sesuai jadwal dan pantau hasilnya di Dashboard Peserta.",
     icon: ListChecks,
+    action: { to: "/peserta", label: "Cek Tahapan TPA" } as const,
   },
   {
     title: "Wawancara",
     detail:
       "Jika lolos TPA, ikuti arahan wawancara dan cek hasil tahap akhir di Dashboard Peserta.",
     icon: MessageSquare,
+    action: { to: "/peserta", label: "Cek Tahapan Wawancara" } as const,
   },
 ];
 
@@ -82,13 +88,14 @@ const paths = [
         detail:
           "Tahap ini wajib untuk jalur Reguler. Bagikan poster sesuai ketentuan dan kirim bukti melalui WhatsApp sebelum melanjutkan ke esai.",
         icon: Share2,
-        posterGuide: true,
+        action: { to: "/bagikan-poster", label: "Bagikan Poster" } as const,
       },
       {
         title: "Lengkapi dan kirim esai",
         detail:
           "Ikuti instruksi dan persyaratan pada halaman esai, lalu pantau hasil tahap ini di Dashboard Peserta.",
         icon: FilePenLine,
+        action: { to: "/esai", search: { token: "" }, label: "Kirim Esai" } as const,
       },
       documentReview,
       ...finalStages,
@@ -116,6 +123,7 @@ const paths = [
           "Sistem menandai tahap administrasi lolos setelah Fast Track aktif. Pantau jadwal TPA di Dashboard Peserta.",
         icon: FileCheck2,
         automatic: true,
+        action: { to: "/peserta", label: "Cek Status Administrasi" } as const,
       },
       ...finalStages,
     ],
@@ -171,47 +179,47 @@ function RegistrationGuide() {
                 </p>
 
                 <ol className="mt-7 space-y-3">
-                  {steps.map(({ title, detail, icon: Icon, ...step }, index) => (
-                    <li key={title} className="relative flex items-start gap-3 sm:gap-5">
-                      {index < steps.length - 1 && (
+                  {steps.map(
+                    ({ title, detail, icon: Icon, action: { label, ...link }, ...step }, index) => (
+                      <li key={title} className="relative flex items-start gap-3 sm:gap-5">
+                        {index < steps.length - 1 && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute -bottom-3 left-[19px] top-12 w-px bg-border sm:left-[23px]"
+                          />
+                        )}
                         <span
                           aria-hidden="true"
-                          className="absolute -bottom-3 left-[19px] top-12 w-px bg-border sm:left-[23px]"
-                        />
-                      )}
-                      <span
-                        aria-hidden="true"
-                        className="relative mt-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border bg-background text-sm font-bold tabular-nums text-primary sm:h-12 sm:w-12"
-                      >
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-                      <div className="min-w-0 flex-1 rounded-2xl border bg-muted/30 p-4 sm:p-5">
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                          <h3 className="flex items-center gap-2 text-base font-bold sm:text-lg">
-                            <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
-                            {title}
-                          </h3>
-                          {"automatic" in step && step.automatic && (
-                            <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
-                              Lolos otomatis
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                          {detail}
-                        </p>
-                        {"posterGuide" in step && step.posterGuide && (
+                          className="relative mt-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border bg-background text-sm font-bold tabular-nums text-primary sm:h-12 sm:w-12"
+                        >
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+                        <div className="min-w-0 flex-1 rounded-2xl border bg-muted/30 p-4 sm:p-5">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                            <h3 className="flex items-center gap-2 text-base font-bold sm:text-lg">
+                              <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
+                              {title}
+                            </h3>
+                            {"automatic" in step && step.automatic && (
+                              <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
+                                Lolos otomatis
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                            {detail}
+                          </p>
                           <Link
-                            to="/bagikan-poster"
-                            className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
+                            {...link}
+                            className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-soft transition hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                           >
-                            Lihat ketentuan dan unduh poster
-                            <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                            {label}
+                            <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
                           </Link>
-                        )}
-                      </div>
-                    </li>
-                  ))}
+                        </div>
+                      </li>
+                    ),
+                  )}
                 </ol>
               </TabsContent>
             ))}
