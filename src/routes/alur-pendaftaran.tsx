@@ -2,7 +2,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
   ClipboardList,
-  CreditCard,
   Crown,
   FileCheck2,
   FilePenLine,
@@ -11,6 +10,7 @@ import {
   MessageSquare,
   Route as RouteIcon,
   Share2,
+  ShieldCheck,
   Zap,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -35,15 +35,15 @@ const registration = {
     "Pilih kategori beasiswa, isi formulir, lalu simpan kode pendaftaran untuk membuka Dashboard Peserta.",
   icon: ClipboardList,
 };
-const payment = {
-  title: "Bayar melalui DOKU",
+const activation = {
+  title: "Aktifkan jalur Fast Track",
   detail:
-    "Tunggu pembayaran terverifikasi. Jika pop-up tertutup, lanjutkan pembayaran dari Dashboard Peserta menggunakan kode pendaftaran yang sama.",
-  icon: CreditCard,
+    "Ikuti petunjuk aktivasi. Jika pop-up tertutup, buka Dashboard Peserta dengan kode pendaftaran yang sama untuk melanjutkan.",
+  icon: ShieldCheck,
 };
 const automaticEssay = {
   title: "Tahap esai",
-  detail: "Kamu otomatis lolos tahap esai setelah pembayaran terverifikasi.",
+  detail: "Kamu otomatis lolos tahap esai setelah Fast Track aktif.",
   icon: FilePenLine,
   automatic: true,
 };
@@ -97,23 +97,23 @@ const paths = [
   {
     id: "standar",
     name: "Fast Track Standar",
-    summary: "Esai otomatis lolos setelah pembayaran terverifikasi. Berkas tetap diseleksi.",
+    summary: "Esai otomatis lolos setelah Fast Track aktif. Berkas tetap diseleksi.",
     icon: Zap,
-    steps: [registration, payment, automaticEssay, documentReview, ...finalStages],
+    steps: [registration, activation, automaticEssay, documentReview, ...finalStages],
   },
   {
     id: "premium",
     name: "Fast Track Premium",
-    summary: "Esai dan seleksi administrasi otomatis lolos setelah pembayaran terverifikasi.",
+    summary: "Esai dan seleksi administrasi otomatis lolos setelah Fast Track aktif.",
     icon: Crown,
     steps: [
       registration,
-      payment,
+      activation,
       automaticEssay,
       {
         title: "Seleksi administrasi",
         detail:
-          "Sistem menandai tahap administrasi lolos setelah pembayaran terverifikasi. Pantau jadwal TPA di Dashboard Peserta.",
+          "Sistem menandai tahap administrasi lolos setelah Fast Track aktif. Pantau jadwal TPA di Dashboard Peserta.",
         icon: FileCheck2,
         automatic: true,
       },
