@@ -1,12 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Copy, ListFilter, Loader2, RefreshCw } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Copy, ListFilter, Loader2, RefreshCw, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  fastTrackTier,
   matchesRegistrationDate,
   normalizedEmail,
   unpaidFastTrack,
@@ -46,12 +47,12 @@ function periodDates(period: Period, today: string) {
   return [today, today] as const;
 }
 
-function readCopied(key: string) {
+function readCopied(key: string, fallback: ReadonlySet<string> = new Set()) {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
     return new Set(Array.isArray(stored) ? stored.filter((item): item is string => typeof item === "string") : []);
   } catch {
-    return new Set<string>();
+    return new Set(fallback);
   }
 }
 
@@ -60,6 +61,7 @@ function SalinKontak() {
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
   const [category, setCategory] = useState("");
+  const [tier, setTier] = useState("");
   const [period, setPeriod] = useState<Period | "custom">("today");
   const [copyFilter, setCopyFilter] = useState<"all" | "new" | "copied">("all");
   const [storageKey, setStorageKey] = useState("");
@@ -102,7 +104,7 @@ function SalinKontak() {
         const rows: FastTrackRegistration[] = [];
         for (let offset = 0; !request.signal.aborted; offset += pageSize) {
           const query = supabase.from("registrations")
-            .select("id,token,full_name,email,whatsapp,kind,created_at,fast_track,payment_status")
+            .select("id,token,full_name,email,whatsapp,kind,created_at,fast_track,payment_status,fast_track_type:extra->>fast_track_type")
             .order("id")
             .range(offset, offset + pageSize - 1)
             .abortSignal(request.signal);
@@ -111,7 +113,7 @@ function SalinKontak() {
           if (queryTo) query.lt("created_at", new Date(new Date(`${queryTo}T00:00:00+07:00`).getTime() + dayMs).toISOString());
           const { data, error } = await query;
           if (error) throw error;
-          rows.push(...data.map((row) => ({ ...row, extra: null })));
+          rows.push(...data.map(({ fast_track_type, ...row }) => ({ ...row, extra: { fast_track_type } })));
           if (data.length < pageSize) break;
         }
         return rows;
@@ -143,7 +145,11 @@ function SalinKontak() {
 
   const current = snapshot?.key === key ? snapshot : undefined;
   const matching = (invalid ? [] : current?.rows ?? [])
-    .filter((row) => (!category || row.kind === category) && matchesRegistrationDate(row.created_at, from, to))
+    .filter((row) =>
+      (!category || row.kind === category) &&
+      (!tier || (row.fast_track && fastTrackTier(row) === tier)) &&
+      matchesRegistrationDate(row.created_at, from, to),
+    )
     .sort((first, second) => Date.parse(second.created_at) - Date.parse(first.created_at));
   const seen = new Set<string>();
   const contacts = matching.flatMap((row) => {
@@ -162,8 +168,12 @@ function SalinKontak() {
   const currentPage = Math.min(page, totalPages);
   const previewRows = visible.slice((currentPage - 1) * 10, currentPage * 10);
 
-  function markCopied(ids: string[]) {
-    const next = new Set([...copied, ...(storageKey ? readCopied(storageKey) : []), ...ids]);
+  function markCopied(ids: string[], marked = true) {
+    const next = storageKey ? readCopied(storageKey, copied) : new Set(copied);
+    for (const id of ids) {
+      if (marked) next.add(id);
+      else next.delete(id);
+    }
     setCopied(next);
     if (storageKey) {
       try {
@@ -209,7 +219,7 @@ function SalinKontak() {
             ))}
           </div>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <label className="grid gap-1.5 text-sm font-medium">
             Tanggal mulai
             <Input type="date" className="h-11 bg-muted/25" value={from} max={to || undefined}
@@ -232,6 +242,15 @@ function SalinKontak() {
               onChange={(event) => { setUnpaid(event.target.value === "unpaid"); setPage(1); }}>
               <option value="all">Semua pendaftar</option>
               <option value="unpaid">Fast Track belum bayar</option>
+            </select>
+          </label>
+          <label className="grid gap-1.5 text-sm font-medium">
+            Jalur Fast Track
+            <select className="h-11 w-full rounded-lg border bg-muted/25 px-3" value={tier}
+              onChange={(event) => { setTier(event.target.value); setPage(1); }}>
+              <option value="">Semua jalur</option>
+              <option value="standard">Fast Track Standar</option>
+              <option value="premium">Fast Track Premium</option>
             </select>
           </label>
         </div>
@@ -309,7 +328,17 @@ function SalinKontak() {
                         <td className="px-3 py-2.5">{row.whatsapp}</td>
                         <td className="px-3 py-2.5"><span className={`whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold ${copied.has(row.id) ? "bg-emerald-100 text-emerald-900" : "bg-muted text-muted-foreground"}`}>
                           {copied.has(row.id) ? "Sudah disalin" : "Belum disalin"}
-                        </span></td>
+                        </span>
+                          {copied.has(row.id) && (
+                            <Button type="button" variant="ghost" size="sm" className="mt-1 flex h-auto py-1 text-xs"
+                              aria-label={`Batalkan salin ${row.full_name}`} onClick={() => {
+                                markCopied([row.id], false);
+                                toast.success("Kontak dikembalikan ke Belum disalin.");
+                              }}>
+                              <Undo2 aria-hidden="true" /> Batalkan salin
+                            </Button>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
