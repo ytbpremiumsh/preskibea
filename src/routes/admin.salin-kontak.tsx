@@ -163,6 +163,7 @@ function SalinKontak() {
   const visible = contacts.filter((row) =>
     copyFilter === "all" || (copyFilter === "copied" ? copied.has(row.id) : !copied.has(row.id)),
   );
+  const copiedInFilter = visible.filter((row) => copied.has(row.id));
   const output = visible.map((row) => [row.token, row.full_name, row.email, row.whatsapp].map(csvCell).join(",")).join("\n");
   const totalPages = Math.max(1, Math.ceil(visible.length / 10));
   const currentPage = Math.min(page, totalPages);
@@ -284,6 +285,14 @@ function SalinKontak() {
                 onClick={() => { markCopied(visible.map((row) => row.id)); toast.success("Kontak ditandai sudah disalin."); }}>
                 <Check aria-hidden="true" /> Tandai disalin
               </Button>
+              <Button type="button" variant="outline" size="sm" disabled={!copiedInFilter.length}
+                onClick={() => {
+                  markCopied(copiedInFilter.map((row) => row.id), false);
+                  setPage(1);
+                  toast.success(`${copiedInFilter.length} kontak dikembalikan ke Belum disalin.`);
+                }}>
+                <Undo2 aria-hidden="true" /> Batalkan salin massal
+              </Button>
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -329,15 +338,6 @@ function SalinKontak() {
                         <td className="px-3 py-2.5"><span className={`whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold ${copied.has(row.id) ? "bg-emerald-100 text-emerald-900" : "bg-muted text-muted-foreground"}`}>
                           {copied.has(row.id) ? "Sudah disalin" : "Belum disalin"}
                         </span>
-                          {copied.has(row.id) && (
-                            <Button type="button" variant="ghost" size="sm" className="mt-1 flex h-auto py-1 text-xs"
-                              aria-label={`Batalkan salin ${row.full_name}`} onClick={() => {
-                                markCopied([row.id], false);
-                                toast.success("Kontak dikembalikan ke Belum disalin.");
-                              }}>
-                              <Undo2 aria-hidden="true" /> Batalkan salin
-                            </Button>
-                          )}
                         </td>
                       </tr>
                     ))}
