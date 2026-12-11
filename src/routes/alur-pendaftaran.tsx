@@ -10,6 +10,7 @@ import {
   ListChecks,
   MessageSquare,
   Route as RouteIcon,
+  Share2,
   Zap,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -71,10 +72,18 @@ const paths = [
   {
     id: "reguler",
     name: "Reguler",
-    summary: "Pendaftaran gratis. Siapkan esai dan berkas sesuai kategori beasiswamu.",
+    summary:
+      "Pendaftaran gratis. Bagikan poster, kirim esai, dan lengkapi berkas sesuai kategori beasiswamu.",
     icon: GraduationCap,
     steps: [
       registration,
+      {
+        title: "Bagikan poster beasiswa",
+        detail:
+          "Tahap ini wajib untuk jalur Reguler. Bagikan poster sesuai ketentuan dan kirim bukti melalui WhatsApp sebelum melanjutkan ke esai.",
+        icon: Share2,
+        posterGuide: true,
+      },
       {
         title: "Lengkapi dan kirim esai",
         detail:
@@ -191,6 +200,15 @@ function RegistrationGuide() {
                         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                           {detail}
                         </p>
+                        {"posterGuide" in step && step.posterGuide && (
+                          <Link
+                            to="/bagikan-poster"
+                            className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
+                          >
+                            Lihat ketentuan dan unduh poster
+                            <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                          </Link>
+                        )}
                       </div>
                     </li>
                   ))}
