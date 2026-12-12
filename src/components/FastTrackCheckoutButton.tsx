@@ -6,12 +6,13 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { supabase } from "@/integrations/supabase/client";
 import { kindFromToken } from "@/lib/token";
 
-export function FastTrackCheckoutButton({ token, onPaid, className, label = "Selesaikan Pembayaran", autoOpen = false }: {
+export function FastTrackCheckoutButton({ token, onPaid, className, label = "Selesaikan Pembayaran", autoOpen = false, verifyBeforeOpening = false }: {
   token: string;
   onPaid: () => void;
   className?: string;
   label?: string;
   autoOpen?: boolean;
+  verifyBeforeOpening?: boolean;
 }) {
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -29,6 +30,19 @@ export function FastTrackCheckoutButton({ token, onPaid, className, label = "Sel
     opening.current = true;
     setLoading(true);
     try {
+      if (verifyBeforeOpening) {
+        const { data, error } = await supabase.functions.invoke("renew-payment-link", {
+          body: { token, mode: "resume_doku_checkout" },
+        });
+        if (data?.status === "paid") {
+          complete();
+          return;
+        }
+        if (error || typeof data?.payment_url !== "string" ||
+            new URL(data.payment_url).protocol !== "https:") throw new Error();
+        setPaymentUrl(data.payment_url);
+        return;
+      }
       const { data: result, error } = await supabase.functions.invoke("lookup-pendaftar", {
         body: { token, kind },
       });
@@ -57,7 +71,7 @@ export function FastTrackCheckoutButton({ token, onPaid, className, label = "Sel
       opening.current = false;
       setLoading(false);
     }
-  }, [token, complete]);
+  }, [token, complete, verifyBeforeOpening]);
 
   useEffect(() => {
     if (!autoOpen || autoOpened.current) return;
@@ -85,7 +99,7 @@ export function FastTrackCheckoutButton({ token, onPaid, className, label = "Sel
             <PaymentIframeModal
               open
               embedded
-              allowRenew
+              allowRenew={!verifyBeforeOpening}
               token={token}
               paymentUrl={paymentUrl}
               onClose={() => setPaymentUrl(null)}

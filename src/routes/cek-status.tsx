@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { normalizeToken, isValidToken } from "@/lib/token";
 
-type Search = { token?: string };
+type Search = { token?: string; checkout?: true };
 
 export const Route = createFileRoute("/cek-status")({
   head: () => ({
@@ -18,6 +18,7 @@ export const Route = createFileRoute("/cek-status")({
   }),
   validateSearch: (s: Record<string, unknown>): Search => ({
     token: typeof s.token === "string" ? s.token : undefined,
+    checkout: s.checkout === true ? true : undefined,
   }),
   component: CekStatusPage,
 });
@@ -51,14 +52,14 @@ export type StatusData = {
 };
 
 function CekStatusPage() {
-  const { token: initialToken } = useSearch({ from: "/cek-status" });
+  const { token: initialToken, checkout } = useSearch({ from: "/cek-status" });
   const [token, setToken] = useState((initialToken ?? "").toUpperCase());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<StatusData | null>(null);
 
-  const handleCheck = async (silent = false) => {
-    const t = normalizeToken(token);
+  const handleCheck = async (silent = false, code = token) => {
+    const t = normalizeToken(code);
     if (!t) {
       if (!silent) toast.error("Masukkan kode pendaftar");
       return;
@@ -90,7 +91,10 @@ function CekStatusPage() {
   };
 
   useEffect(() => {
-    if (initialToken) handleCheck(true);
+    if (initialToken) {
+      setToken(initialToken.toUpperCase());
+      void handleCheck(true, initialToken);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialToken]);
 
@@ -143,16 +147,17 @@ function CekStatusPage() {
           )}
         </div>
 
-        {data && <StatusResult data={data} />}
+        {data && <StatusResult data={data} autoCheckout={checkout === true && normalizeToken(initialToken ?? "") === data.token} />}
       </div>
     </main>
   );
 }
 
 
-export function StatusResult({ data, onPaymentConfirmed }: {
+export function StatusResult({ data, onPaymentConfirmed, autoCheckout }: {
   data: StatusData;
   onPaymentConfirmed?: (token: string) => void;
+  autoCheckout?: boolean;
 }) {
   const [confirmedToken, setConfirmedToken] = useState<string>();
   const confirmPayment = useCallback(() => {
@@ -359,6 +364,8 @@ export function StatusResult({ data, onPaymentConfirmed }: {
                 key={data.token}
                 token={data.token}
                 onPaid={confirmPayment}
+                autoOpen={autoCheckout}
+                verifyBeforeOpening={autoCheckout}
                 className="inline-flex items-center justify-center gap-1.5 rounded-full bg-destructive px-3.5 py-2 text-[11px] font-bold text-white shadow-soft transition hover:opacity-90 disabled:opacity-60"
               />
             ) : null

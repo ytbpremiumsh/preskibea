@@ -104,7 +104,8 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
 
   try {
-    const { token } = await req.json();
+    const { token, mode } = await req.json();
+    const checkingCheckout = mode === "resume_doku_checkout";
     if (!token) return json({ error: "token required" }, 400);
 
     const { data: reg } = await supabaseAdmin
@@ -115,7 +116,7 @@ serve(async (req) => {
 
     if (!reg) return json({ status: "not_found" }, 404);
     const alreadyNotified = (reg.extra as any)?.telegram_notified === true;
-    if (reg.payment_status === "paid" && alreadyNotified) return json({ status: "paid" });
+    if (reg.payment_status === "paid" && (alreadyNotified || checkingCheckout)) return json({ status: "paid" });
 
 
     // Ask Doku directly (fallback when webhook is delayed / not delivered)
@@ -147,6 +148,7 @@ serve(async (req) => {
       const signature = `HMACSHA256=${await hmacBase64(cfg.secret_key, signaturePayload)}`;
       const res = await fetch(`${baseUrl}${target}`, {
         method: "GET",
+        signal: AbortSignal.timeout(5_000),
         headers: {
           "Client-Id": cfg.client_id,
           "Request-Id": requestId,
@@ -161,14 +163,26 @@ serve(async (req) => {
       return await res.json();
     };
 
+    const currentInvoice = (reg.extra as any)?.doku_invoice_number || token;
+    let checkoutStatus = "";
+    let checkoutAmount = 0;
+    let allInvoicesChecked = retry <= 10;
     let body: any = null;
     let txStatus = "";
     for (const invoiceNumber of candidates) {
-      const result = await fetchStatus(invoiceNumber);
-      if (!result) continue;
+      const result = await fetchStatus(invoiceNumber).catch(() => null);
+      if (!result) {
+        allInvoicesChecked = false;
+        continue;
+      }
       const st = String(
         result?.transaction?.status ?? result?.order?.status ?? result?.status ?? "",
       ).toUpperCase();
+      if (!st) allInvoicesChecked = false;
+      if (invoiceNumber === currentInvoice) {
+        checkoutStatus = String(result?.order?.status || st).toUpperCase();
+        checkoutAmount = Number(result?.order?.amount);
+      }
       if (!body) {
         body = result;
         txStatus = st;
@@ -181,7 +195,15 @@ serve(async (req) => {
     }
 
     if (txStatus !== "SUCCESS" && txStatus !== "PAID" && txStatus !== "SETTLEMENT") {
-      return json({ status: reg.payment_status || "pending", doku_status: txStatus });
+      return json({
+        status: reg.payment_status || "pending",
+        doku_status: txStatus,
+        ...(checkingCheckout && {
+          checkout_status: checkoutStatus,
+          checkout_amount: checkoutAmount,
+          all_invoices_checked: allInvoicesChecked,
+        }),
+      });
     }
 
 
