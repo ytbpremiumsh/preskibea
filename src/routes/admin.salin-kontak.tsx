@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Copy, ListFilter, Loader2, RefreshCw, Undo2 } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Copy, ListFilter, Loader2, RefreshCw, Search, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -68,6 +68,7 @@ function SalinKontak() {
   const [copied, setCopied] = useState<Set<string>>(() => new Set());
   const [preview, setPreview] = useState<"table" | "text">("table");
   const [page, setPage] = useState(1);
+  const [keyword, setKeyword] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -144,12 +145,20 @@ function SalinKontak() {
   }, [invalid, key, queryFrom, queryTo, unpaid]);
 
   const current = snapshot?.key === key ? snapshot : undefined;
+  const terms = keyword.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const matching = (invalid ? [] : current?.rows ?? [])
     .filter((row) =>
       (!category || row.kind === category) &&
       (!tier || (row.fast_track && fastTrackTier(row) === tier)) &&
       matchesRegistrationDate(row.created_at, from, to),
     )
+    .filter((row) => {
+      if (!terms.length) return true;
+      const fields = [row.full_name, row.token, row.email, row.whatsapp].map((value) =>
+        (value ?? "").toLowerCase(),
+      );
+      return terms.every((term) => fields.some((value) => value.includes(term)));
+    })
     .sort((first, second) => Date.parse(second.created_at) - Date.parse(first.created_at));
   const seen = new Set<string>();
   const contacts = matching.flatMap((row) => {
@@ -220,6 +229,19 @@ function SalinKontak() {
             ))}
           </div>
         </div>
+        <label className="grid gap-1.5 text-sm font-medium">
+          Cari kontak
+          <span className="relative block">
+            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              className="h-11 bg-muted/25 pl-9"
+              placeholder="Nama, kode pendaftaran, email, atau WhatsApp"
+              value={keyword}
+              onChange={(event) => { setKeyword(event.target.value); setPage(1); }}
+            />
+          </span>
+        </label>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <label className="grid gap-1.5 text-sm font-medium">
             Tanggal mulai
